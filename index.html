@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbital Scrap Sweeper</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="hud">
+      <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+      <div id="hud-credits" class="sign"><span class="sign-label">Credits</span><span id="hud-credits-num" class="num">0</span></div>
+      <div id="hud-cargo">
+        <div class="hold-row"><span id="hud-cargo-label">Hold</span><span id="hud-cargo-num" class="num">0 / 25</span></div>
+        <div id="hud-cargo-segs"></div>
+        <div id="hud-fuel" hidden><span>Fuel</span><div id="hud-fuel-bar"><i></i></div></div>
+      </div>
+      <div id="hud-field" class="plate"></div>
+      <div id="hud-tool" class="plate"></div>
+      <div id="hud-teleports" class="plate"></div>
+      <div id="hud-target" class="sign sign-white"></div>
+      <div id="hud-prompt" class="sign sign-white"></div>
+      <div id="dock-marker" class="sign sign-way">
+        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 12 H15 V21 H9 V12 H4 Z" fill="currentColor" /></svg>
+        <span id="dock-label">Dock</span><span id="dock-dist" class="num"></span>
+      </div>
+      <div id="scrap-marker" class="sign sign-white">
+        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 12 H15 V21 H9 V12 H4 Z" fill="currentColor" /></svg>
+        <span id="scrap-label">Scrap</span><span id="scrap-dist" class="num"></span>
+      </div>
+      <div id="magnet-markers"></div>
+      <div id="fleet-markers"></div>
+      <div id="pops"></div>
+      <div id="toasts"></div>
+      <div id="receipt" hidden></div>
+    </div>
+
+    <div id="shop" hidden>
+      <div id="shop-header">
+        <h2 id="shop-title">Parts counter</h2>
+        <button id="shop-log" class="sign sign-white header-btn">Log</button>
+        <div class="sign"><span class="sign-label">Credits</span><span id="shop-credits" class="num"></span></div>
+      </div>
+      <div id="shop-sale" class="upgrade">
+        <div class="upgrade-info"><div id="sale-name" class="upgrade-name">Your hold</div><div id="sale-effect" class="upgrade-effect"></div></div>
+        <button id="sale-btn" class="btn-sell">Sell</button>
+      </div>
+      <div id="shop-tabs" role="tablist"></div>
+      <div id="shop-list"></div>
+      <button id="shop-close" class="btn-way">Back to work</button>
+    </div>
+
+    <div id="log" hidden>
+      <div id="log-header">
+        <h2>Collection log</h2>
+        <div class="sign sign-white"><span class="sign-label">Found</span><span id="log-progress" class="num"></span></div>
+      </div>
+      <div id="log-grid"></div>
+      <button id="log-close" class="sign sign-white close-btn">Close (L)</button>
+    </div>
+
+    <div id="complete" hidden>
+      <h1 id="done-title" class="sign title-sign">Field clear</h1>
+      <dl class="controls">
+        <dt>Time on the job</dt><dd id="done-time"></dd>
+        <dt>Scrap collected</dt><dd id="done-scrap"></dd>
+        <dt>Credits earned</dt><dd id="done-credits"></dd>
+        <dt>Collection log</dt><dd id="done-log"></dd>
+      </dl>
+      <div id="done-next" class="sign sign-white"></div>
+      <div class="done-buttons">
+        <button id="done-keep" class="sign sign-white done-btn">Keep flying</button>
+        <button id="done-restart" class="sign done-btn">Decommission station</button>
+      </div>
+    </div>
+
+    <div id="teleport-flash"></div>
+
+    <div id="overlay">
+      <h1 class="sign title-sign">Orbital Scrap Sweeper</h1>
+      <div class="sign sign-way start-sign">Click to start work</div>
+      <dl class="controls">
+        <dt>Mouse</dt><dd>Look around</dd>
+        <dt>Click</dt><dd>Grab scrap. Hold it with the tractor beam</dd>
+        <dt>W A S D</dt><dd>Fly</dd>
+        <dt>Space / C</dt><dd>Up and down</dd>
+        <dt>Shift</dt><dd>Boost</dd>
+        <dt>E</dt><dd>At the dock: sell your hold and buy parts. At the tool locker: buy, upgrade and swap tools. At the landing pad: build and upgrade rockets, and the fleet board</dd>
+        <dt>Tab</dt><dd>Parts counter from anywhere (selling needs the dock)</dd>
+        <dt>F</dt><dd>Climb into or out of a rocket. Near its berth: land and sell its hold</dd>
+        <dt>G</dt><dd>Place or pick up an orbital magnet</dd>
+        <dt>B</dt><dd>Place or pick up a Fleet Beacon</dd>
+        <dt>T</dt><dd>Teleport back to the station (uses a Teleport)</dd>
+        <dt>L</dt><dd>Collection log</dd>
+        <dt>M</dt><dd>Sound on or off</dd>
+        <dt>N</dt><dd>Music on or off</dd>
+        <dt>Esc</dt><dd>Pause</dd>
+      </dl>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
