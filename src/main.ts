@@ -82,6 +82,7 @@ camera.lookAt(STATION.dock);
 const controls = new PointerLockControls(camera, canvas);
 
 const station = new Station(scene);
+station.sale.onIntake = () => sfx.intake();
 station.setLevels(state.levels, true);
 const shield = new Shield(scene);
 const field = new DebrisField(scene);
@@ -556,6 +557,7 @@ function sell(mode: ShopMode) {
   state.totalEarned += value;
   hud.creditsHold = value;
   receipt.print(sold, state.cargoGold, stats.valueMult, licenceMult(state.licences), value, () => (hud.creditsHold = 0));
+  station.sale.feed(sold, state.cargoGold);
   for (const id of ITEM_IDS) state.cargo[id] = 0;
   state.cargoGold = 0;
   if (state.tutorial < 2) {

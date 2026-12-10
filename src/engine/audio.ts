@@ -74,6 +74,11 @@ export class Sfx {
     }
   }
 
+  /** A sold part going into the counter's intake: a soft, low clunk. */
+  intake() {
+    this.noise(0.05, 0.07, 500);
+  }
+
   buy() {
     this.noise(0.05, 0.2, 900);
     this.tone(330, 0.1, 'square', 0.05, 220);

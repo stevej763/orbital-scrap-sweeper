@@ -3,6 +3,7 @@ import { COL, flatMat, merge, part, partsMesh } from '../engine/lowpoly';
 import { ball, box, cylY, hoopY, rod, type Geo, type V3 } from '../engine/shapes';
 import type { Levels } from './economy';
 import { BERTH_ANGLES, BERTH_RING, DECK, berthDeck, gantry, landingPad, teleporter } from './padParts';
+import { SALE_SPEED, SaleBelt } from './saleBelt';
 import * as P from './stationParts';
 import { SHIELD, setShieldRadius } from './world';
 
@@ -130,6 +131,9 @@ export class Station {
   private column = new THREE.MeshBasicMaterial({ color: COL.beam, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   private clerk = partsMesh(P.clerk());
   private belt = new THREE.Group();
+  /** Sold parts riding the conveyor into the counter. */
+  readonly sale = new SaleBelt();
+  private beltRun = 0;
   private time = 0;
   private beamT = 1;
   /** How far the always-there parts (hub, counter, dock) reach. */
@@ -147,7 +151,7 @@ export class Station {
     const slat = new THREE.BoxGeometry(0.5, 0.04, 0.12);
     for (let i = 0; i < 10; i++) this.belt.add(new THREE.Mesh(slat, flatMat(COL.yellow)));
     this.belt.position.y = -2.05;
-    this.group.add(this.belt);
+    this.group.add(this.belt, this.sale.group);
 
     // Dock ring: 16 segments of hazard tape. The yellow ones flash when the hold is full.
     const r = STATION.dockRadius * 0.8;
@@ -312,8 +316,12 @@ export class Station {
     // The clerk bobs, and leans out when you dock. The belt speeds up too.
     this.clerk.position.y = -1.1 + Math.sin(t * 2) * 0.03;
     this.clerk.rotation.set(docked ? 0.18 : 0, Math.sin(t * 0.6) * (docked ? 0.08 : 0.5), 0);
-    const run = t * (docked ? 1.6 : 0.35);
+    // While a sale rides the belt it runs at the sale's speed, so the parts move with the slats.
+    const speed = this.sale.busy ? SALE_SPEED : docked ? 1.6 : 0.35;
+    this.beltRun += dt * speed;
+    const run = this.beltRun;
     this.belt.children.forEach((c, i) => (c.position.z = 7.2 - ((((run + i * 0.42) % 4.2) + 4.2) % 4.2)));
+    this.sale.update(dt, speed);
 
     for (const [id, s] of this.sections) {
       if (s.t < 1) {
