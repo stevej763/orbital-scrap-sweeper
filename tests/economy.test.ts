@@ -232,12 +232,13 @@ describe('orbital magnets', () => {
 });
 
 describe('salvage rocket', () => {
-  const withRocket = () => ({ ...emptyLevels(), beam: 1, orbMagnet: 1, landingPad: 1, rocket: 1 });
+  const withRocket = () => ({ ...emptyLevels(), claw: 1, scoop: 1, landingPad: 1, rocket: 1 });
 
-  it('needs the landing pad, which needs the orbital magnets; its upgrades need the rocket', () => {
-    const lv = { ...emptyLevels(), beam: 1 };
+  it('needs the landing pad, which needs the scoop glove; its upgrades need the rocket', () => {
+    const lv = { ...emptyLevels(), claw: 1 };
+    expect(isVisible(UPGRADE_BY_ID.landingPad, lv)).toBe(true);
     expect(canBuy(UPGRADE_BY_ID.landingPad, lv, 1e12)).toBe(false);
-    lv.orbMagnet = 1;
+    lv.scoop = 1;
     expect(UPGRADE_BY_ID.landingPad.kind).toBe('station');
     expect(canBuy(UPGRADE_BY_ID.landingPad, lv, 1e12)).toBe(true);
     // The rocket shows as a goal once the pad is buyable, but can't be bought until it is built.
@@ -249,6 +250,14 @@ describe('salvage rocket', () => {
     expect(canBuy(UPGRADE_BY_ID.rocketEmitters, lv, 1e12)).toBe(false);
     expect(isVisible(UPGRADE_BY_ID.rocketEmitters, lv)).toBe(true);
     expect(canBuy(UPGRADE_BY_ID.rocketEmitters, withRocket(), 1e12)).toBe(true);
+  });
+
+  it('the pad is cheap next to the beam, and each rocket hull costs more than the last', () => {
+    expect(UPGRADE_BY_ID.landingPad.baseCost).toBe(120_000);
+    expect(UPGRADE_BY_ID.landingPad.baseCost).toBeLessThan(UPGRADE_BY_ID.beam.baseCost);
+    const hull = UPGRADE_BY_ID.rocket;
+    expect(upgradeCost(hull, 0)).toBe(250_000);
+    for (let k = 1; k < hull.maxLevel; k++) expect(upgradeCost(hull, k)).toBeGreaterThan(upgradeCost(hull, k - 1));
   });
 
   it('each rocket\'s stats come from its own levels and grow with them', () => {
@@ -283,11 +292,10 @@ describe('salvage rocket', () => {
     expect(fuelToReturn(140, 28)).toBeLessThan(fuelToReturn(140, 14));
   });
 
-  it('builds a fleet of up to eight rockets, each at the same price', () => {
+  it('builds a fleet of up to eight rockets', () => {
     const r = UPGRADE_BY_ID.rocket;
     expect(r.kind).toBe('levelled');
     expect(r.maxLevel).toBe(8);
-    expect(upgradeCost(r, 7)).toBe(upgradeCost(r, 0));
   });
 
   it('beam emitters add directions: nose, sides, rear, top and bottom, then all round', () => {

@@ -117,6 +117,8 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'scoopWidth', name: 'Scoop Width', desc: 'Each scoop takes scrap from further around.', kind: 'levelled', baseCost: 900, growth: 1.4, maxLevel: 10, requires: 'scoop', tool: 'scoop', section: 'tools' },
   { id: 'scoopSpeed', name: 'Scoop Speed', desc: 'Shorter wait between scoops.', kind: 'levelled', baseCost: 800, growth: 1.4, maxLevel: 10, requires: 'scoop', tool: 'scoop', section: 'tools' },
   { id: 'scoopGrip', name: 'Scoop Grip', desc: 'Take more from a Stardust Cluster with each scoop.', kind: 'levelled', baseCost: 1500, growth: 1.45, maxLevel: 8, requires: 'scoop', tool: 'scoop', section: 'tools' },
+  // Rockets come in after the scoop: slow and small next to the orbital magnets, which sell where they pull.
+  { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, where a Salvage Rocket can be built.', kind: 'station', baseCost: 120_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'station' },
   { id: 'beam', name: 'Tractor Beam', desc: 'TOOL: hold to pull in everything inside a cone.', kind: 'tool', baseCost: 1_200_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'tools' },
   { id: 'beamRange', name: 'Beam Range', desc: 'Longer tractor beam.', kind: 'levelled', baseCost: 9_000, growth: 1.5, maxLevel: 15, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'beamWidth', name: 'Beam Width', desc: 'Wider tractor beam cone.', kind: 'levelled', baseCost: 12_000, growth: 1.55, maxLevel: 15, requires: 'beam', tool: 'beam', section: 'tools' },
@@ -128,11 +130,9 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'orbRadius', name: 'Magnet Field', desc: 'Orbital magnets pull from further away.', kind: 'levelled', baseCost: 150_000, growth: 1.55, maxLevel: 15, requires: 'orbMagnet', section: 'fleet' },
   { id: 'orbPull', name: 'Magnet Pull', desc: 'Orbital magnets pull in more scrap a second, and faster.', kind: 'levelled', baseCost: 150_000, growth: 1.55, maxLevel: 20, requires: 'orbMagnet', section: 'fleet' },
   { id: 'orbSiphon', name: 'Cluster Siphon', desc: 'Orbital magnets draw Stardust out of Stardust Clusters: one more cluster at once each level, each at full pull.', kind: 'levelled', baseCost: 500_000, growth: 2.2, maxLevel: 5, requires: 'orbMagnet', section: 'fleet' },
-  // Everything past the beam is a rough x10 of the old prices, to keep the order; still to be tuned.
-  { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, where a Salvage Rocket can be built.', kind: 'station', baseCost: 1_500_000, growth: 1, maxLevel: 1, requires: 'orbMagnet', section: 'station' },
   // The rocket fleet: each level builds another rocket on its own berth. Rockets fly themselves, fill
   // their holds, then land and sell. Their upgrades are bought for one rocket at a time.
-  { id: 'rocket', name: 'Salvage Rocket', desc: 'Build a rocket on its own berth. It flies out on its own, fills its hold, then lands and sells it. Climb in with F to fly it yourself.', kind: 'levelled', baseCost: 1_000_000, growth: 1, maxLevel: MAX_ROCKETS, requires: 'landingPad', bay: true },
+  { id: 'rocket', name: 'Salvage Rocket', desc: 'Build a rocket on its own berth. It flies out on its own, fills its hold, then lands and sells it. Climb in with F to fly it yourself.', kind: 'levelled', baseCost: 250_000, growth: 1.6, maxLevel: MAX_ROCKETS, requires: 'landingPad', bay: true },
   { id: 'rocketEmitters', name: 'Beam Emitters', desc: 'More tractor beams on this rocket: sides, then rear, then top and bottom, then all round.', kind: 'levelled', baseCost: 400_000, growth: 2.5, maxLevel: 4, requires: 'rocket', bay: true, perRocket: true },
   { id: 'rocketRange', name: 'Emitter Reach', desc: 'This rocket\'s beams reach further.', kind: 'levelled', baseCost: 50_000, growth: 1.3, maxLevel: 8, requires: 'rocket', bay: true, perRocket: true },
   { id: 'rocketPull', name: 'Emitter Pull', desc: 'This rocket\'s beams pull in more scrap a second.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },

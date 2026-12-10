@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROCKET_UPGRADES, UPGRADE_BY_ID, computeRocketStats, emitterDirs, emitterPull, upgradeCost, type RocketLevels, type UpgradeId } from '../src/game/economy';
+import { MAX_ROCKETS, ROCKET_UPGRADES, UPGRADE_BY_ID, computeRocketStats, emitterDirs, emitterPull, upgradeCost, type RocketLevels, type UpgradeId } from '../src/game/economy';
 
 /**
  * A rough model of one self-flying rocket, to check its upgrades pay their way. Not a physics sim:
@@ -64,11 +64,14 @@ function upgradePath() {
 }
 
 describe('rocket upgrade path', () => {
-  it('a new rocket pays for its hull in a couple of hours', () => {
-    const hours = upgradeCost(UPGRADE_BY_ID.rocket, 0) / income({}) / 3600;
-    console.log(`new rocket: ${((income({}) * 3600) / 1e6).toFixed(2)}M/h, hull pays back in ${hours.toFixed(1)} h`);
-    expect(hours).toBeGreaterThan(0.75);
-    expect(hours).toBeLessThan(2.5);
+  it('the first hull pays back fast, the last takes a few hours', () => {
+    const hull = UPGRADE_BY_ID.rocket;
+    const first = upgradeCost(hull, 0) / income({}) / 3600;
+    const last = upgradeCost(hull, MAX_ROCKETS - 1) / income({}) / 3600;
+    console.log(`new rocket: ${((income({}) * 3600) / 1e6).toFixed(2)}M/h, first hull pays back in ${first.toFixed(1)} h, the last in ${last.toFixed(1)} h`);
+    expect(first).toBeLessThan(1);
+    expect(last).toBeGreaterThan(3);
+    expect(last).toBeLessThan(15);
   });
 
   it('upgrades pay their way, none is wasted, and a full rocket is a few hours\' work', () => {
