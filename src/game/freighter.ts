@@ -4,6 +4,7 @@ import { FREIGHTER_STAND, dustRing, makeFreighter, skipMesh, type FreighterModel
 import type { PlanetView } from './planetView';
 import { STATION } from './station';
 import { WHARF, clampArm, craneFrame, craneSpreader, craneTrolley } from './stationParts';
+import { PAD_T } from './planetDev';
 import { PLANET } from './world';
 
 /**
@@ -160,9 +161,9 @@ export class Freighters {
     return Math.max(0, this.freight() - this.ships.reduce((n, s) => n + s.load, 0));
   }
 
-  /** Ships in service for a development level: one, a second at 0.3, a third at 0.6. */
+  /** Ships in service for a development level: one per pad at the home port (PAD_T). */
   static countFor(d: number) {
-    return 1 + (d >= 0.3 ? 1 : 0) + (d >= 0.6 ? 1 : 0);
+    return PAD_T.filter((t) => d >= t).length;
   }
 
   update(dt: number, d: number) {
@@ -191,7 +192,7 @@ export class Freighters {
   }
 
   private launch(s: Ship) {
-    s.port = this.planet.bestPort(STATION.freight);
+    s.port = this.planet.bestPort(STATION.freight, s.slot);
     s.mode = 'up';
     s.t = 0;
     s.unload = 0;

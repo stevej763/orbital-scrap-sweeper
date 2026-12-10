@@ -152,6 +152,18 @@ const MIX_TOTAL = MIX_WEIGHT.reduce((s, w) => s + w, 0);
 const WRECK_WEIGHT: Partial<Record<ItemId, number>> = { can: 20, gear: 30, shard: 30, tank: 20, dish: 4 };
 const WRECK_TYPES = Object.keys(WRECK_WEIGHT).map((id) => ITEM_IDS.indexOf(id as ItemId));
 const WRECK_TOTAL = Object.values(WRECK_WEIGHT).reduce((s, w) => s + w, 0);
+/** Bonus scrap from events (recipe v2): wreck-mix pieces, plus jackpot cores and dishes. */
+export const EVENT_SCRAP = {
+  /** Meteor shower: this many clusters in a line, each of this many pieces. */
+  meteorClusters: 5,
+  meteorPieces: 30,
+  /** Cores at the middle cluster of a shower. */
+  meteorCores: 1,
+  /** Satellite collision: one expanding cloud. */
+  collisionPieces: 200,
+  collisionCores: 6,
+  collisionDishes: 4,
+};
 /** Pieces (not Stardust) the layout lays out: mixed clusters, blob flecks, and Stardust Clusters with their clouds. */
 const MEAN_LOAD = BUNDLE.load[0] + (BUNDLE.load[1] - BUNDLE.load[0]) / 3;
 const BUNDLES_EST = target(DUST) / MEAN_LOAD;
@@ -464,6 +476,18 @@ export class DebrisField {
     return DUST;
   }
 
+  /** A type for a wreck site (and event scrap): top-heavy, WRECK_WEIGHT. */
+  private pickWreckType(): number {
+    let r = rand() * WRECK_TOTAL;
+    let t = WRECK_TYPES[0];
+    for (const w of WRECK_TYPES) {
+      t = w;
+      r -= WRECK_WEIGHT[ITEM_IDS[w]]!;
+      if (r <= 0) break;
+    }
+    return t;
+  }
+
   /** Stardust in a new Stardust Cluster: mostly small, now and then a big one. */
   private bundleLoad() {
     const [a, b] = BUNDLE.load;
@@ -520,14 +544,7 @@ export class DebrisField {
     const [lo, hi] = LAYOUT.wreckPieces;
     const n = Math.round(lo + (hi - lo) * rich * (0.75 + rand() * 0.25));
     for (let k = 0; k < n; k++) {
-      let r = rand() * WRECK_TOTAL;
-      let t = WRECK_TYPES[0];
-      for (const w of WRECK_TYPES) {
-        t = w;
-        r -= WRECK_WEIGHT[ITEM_IDS[w]]!;
-        if (r <= 0) break;
-      }
-      this.addPiece(c, t, gauss() * radius, gauss() * radius * 0.8, gauss() * radius);
+      this.addPiece(c, this.pickWreckType(), gauss() * radius, gauss() * radius * 0.8, gauss() * radius);
     }
     for (let k = 0; k < LAYOUT.wreckCores; k++) {
       if (rand() < rich * 0.6) this.addPiece(c, CORE, gauss() * radius * 0.3, gauss() * radius * 0.3, gauss() * radius * 0.3);
@@ -622,31 +639,67 @@ export class DebrisField {
     }
   }
 
+  /** The original, dust-heavy event scrap: kept so events in older saves replay piece for piece. */
+  private addLegacyEvent(ev: FieldEvent, at: THREE.Vector3, birth: number): number {
+    let added = 0;
+    if (ev.kind === 'meteors') {
+      const dir = new THREE.Vector3(rand() - 0.5, (rand() - 0.5) * 0.3, rand() - 0.5).normalize();
+      const speed = this.orbitSpeed(at);
+      for (let k = -2; k <= 2; k++) added += this.spawnCluster(at.clone().addScaledVector(dir, k * 7), 1.4, 45, speed, false, 0, birth);
+    } else {
+      const c = this.beginCluster(at, this.orbitSpeed(at), 1.5, birth);
+      for (let k = 0; k < 180; k++) {
+        const t = this.pickType();
+        if (this.addPiece(c, t, gauss() * 2.5, gauss() * 2, gauss() * 2.5) >= 0) added++;
+      }
+      for (let k = 0; k < 4; k++) {
+        const o = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(4);
+        if (this.addPiece(c, k < 3 ? CORE : ITEM_IDS.indexOf('dish'), o.x, o.y, o.z) >= 0) added++;
+      }
+    }
+    return added;
+  }
+
   /** Add a bonus-scrap event's pieces (seeded, so it replays on load). Returns pieces added. */
   addEvent(ev: FieldEvent, replay = false): number {
     const from = this.count;
     // When it happened (field time), so it replays at the same spot on load.
     if (ev.t === undefined) ev.t = replay ? 0 : this.time;
+    // New events use the current recipe; events from older saves (no v) replay the original one.
+    if (ev.v === undefined && !replay) ev.v = 2;
     const birth = ev.t;
     rand = mulberry32(ev.seed);
     let added = 0;
     try {
       const at = new THREE.Vector3(...ev.at);
-      if (ev.kind === 'meteors') {
-        // A trail of small clusters knocked loose along the shower's path.
+      if (ev.v !== 2) added = this.addLegacyEvent(ev, at, birth);
+      else if (ev.kind === 'meteors') {
+        // A trail of rich clusters knocked loose along the shower's path, cores in the middle one.
+        const E = EVENT_SCRAP;
         const dir = new THREE.Vector3(rand() - 0.5, (rand() - 0.5) * 0.3, rand() - 0.5).normalize();
         const speed = this.orbitSpeed(at);
-        for (let k = -2; k <= 2; k++) added += this.spawnCluster(at.clone().addScaledVector(dir, k * 7), 1.4, 45, speed, false, 0, birth);
-      } else {
-        // Two satellites collide: an expanding cloud with jackpot pieces in it.
-        const c = this.beginCluster(at, this.orbitSpeed(at), 1.5, birth);
-        for (let k = 0; k < 180; k++) {
-          const t = this.pickType();
-          if (this.addPiece(c, t, gauss() * 2.5, gauss() * 2, gauss() * 2.5) >= 0) added++;
+        const half = (E.meteorClusters - 1) / 2;
+        for (let k = 0; k < E.meteorClusters; k++) {
+          const c = this.beginCluster(at.clone().addScaledVector(dir, (k - half) * 7), speed, 0, birth);
+          for (let j = 0; j < E.meteorPieces; j++) {
+            if (this.addPiece(c, this.pickWreckType(), gauss() * 1.4, gauss() * 1.1, gauss() * 1.4) >= 0) added++;
+          }
+          if (k === Math.round(half)) {
+            for (let j = 0; j < E.meteorCores; j++) {
+              if (this.addPiece(c, CORE, gauss() * 0.4, gauss() * 0.4, gauss() * 0.4) >= 0) added++;
+            }
+          }
         }
-        for (let k = 0; k < 4; k++) {
+      } else {
+        // Two satellites collide: an expanding cloud of satellite parts with jackpot pieces in it.
+        const E = EVENT_SCRAP;
+        const c = this.beginCluster(at, this.orbitSpeed(at), 1.5, birth);
+        for (let k = 0; k < E.collisionPieces; k++) {
+          if (this.addPiece(c, this.pickWreckType(), gauss() * 2.5, gauss() * 2, gauss() * 2.5) >= 0) added++;
+        }
+        for (let k = 0; k < E.collisionCores + E.collisionDishes; k++) {
           const o = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(4);
-          if (this.addPiece(c, k < 3 ? CORE : ITEM_IDS.indexOf('dish'), o.x, o.y, o.z) >= 0) added++;
+          if (this.addPiece(c, k < E.collisionCores ? CORE : ITEM_IDS.indexOf('dish'), o.x, o.y, o.z) >= 0) added++;
         }
       }
     } finally {

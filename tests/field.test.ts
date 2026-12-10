@@ -242,6 +242,30 @@ describe('events and gold', () => {
     expect(b.clusterPos(c, p).distanceTo(new THREE.Vector3(300, 0, -200))).toBeLessThan(1e-3);
   });
 
+  it('new bonus scrap is rich, and events from older saves still replay their original scrap', () => {
+    const a = makeField(5);
+    const value = (from: number, to: number) => {
+      let v = 0;
+      for (let i = from; i < to; i++) v += ITEMS[ITEM_IDS[a.type[i]]].value;
+      return v;
+    };
+    let from = a.count;
+    a.addEvent({ kind: 'collision', seed: 7, at: [30, 0, 30] });
+    expect(a.events[0].v).toBe(2);
+    expect(value(from, a.count)).toBeGreaterThan(7000);
+    from = a.count;
+    a.addEvent({ kind: 'meteors', seed: 8, at: [-40, 2, 10] });
+    expect(value(from, a.count)).toBeGreaterThan(3000);
+    // An event saved before recipes had versions.
+    a.events.push({ kind: 'meteors', seed: 9, at: [10, 0, -40], t: 0 });
+    const save = a.serialize();
+    const legacyAt = save.events!.length - 1;
+    const b = new DebrisField(new THREE.Scene());
+    b.restore(save);
+    expect(b.events[legacyAt].v).toBeUndefined();
+    expect(b.count - a.count).toBe(225);
+  });
+
   it('gold variants are rare, seeded, and survive a reload', () => {
     const a = makeField(21);
     const golds = goldCount(a);

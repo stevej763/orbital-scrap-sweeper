@@ -9,7 +9,8 @@ import { LAND_MIN, PLANET_MODEL_RADIUS, PLANET_TILT, planetLand } from './world'
  *
  * Towns are laid out on a street grid: blocks of 3×3 plots between streets, each grid turned its
  * own way. A town fills in from its middle; when it becomes a city, towers go up downtown over
- * the older buildings. Spaceports are complexes with three pads and a clear apron round them.
+ * the older buildings. Spaceports start as a single launch pad and grow, in four tiers, into
+ * complexes with three pads; each keeps a clear apron round it for its full size.
  *
  * Development comes from the share of the field's scrap the freighters have landed: see development().
  */
@@ -34,6 +35,8 @@ export interface Port {
   yaw: number;
   /** Landing pads: the main pad (at n) and one either side of it. Freighter slot k lands on pad k. */
   pads: Dir[];
+  /** Development at which it grows to each tier (see portParts): tiers[0] is t. */
+  tiers: number[];
 }
 
 /** Building shapes; planetView.ts has a model for each. */
@@ -70,6 +73,8 @@ export interface Light {
   /** Height above the surface, model units. */
   up: number;
   t: number;
+  /** Development at which it goes out (its mast comes down), if it does. */
+  until?: number;
 }
 
 export interface Town {
@@ -114,6 +119,54 @@ export const STAGES = [
   { at: 0.5, name: 'city', say: 'The colony is a city now. Look for its lights on the night side' },
   { at: 0.8, name: 'launch', say: 'The colony has started launching its own rockets to the stars' },
 ] as const;
+
+/**
+ * Development at which the home port has its 1st, 2nd and 3rd landing pad. A freighter joins the
+ * fleet with each (Freighters.countFor), so every ship always has a pad at home.
+ */
+export const PAD_T = [0, 0.3, 0.6];
+/** Development after opening at which other ports reach each tier. */
+const TIER_AFTER = [0, 0.04, 0.15, 0.3];
+/** Pads at each port tier. */
+const TIER_PADS = [1, 1, 2, 3];
+
+/**
+ * Floodlight masts at each port tier, [x, z] in the port model's frame (colonyParts.ts): a light
+ * goes on each. The last two tiers share the masts on the +x corners.
+ */
+export const PORT_MASTS: [number, number][][] = [
+  [[3.2, 3.2]],
+  [
+    [3.2, 3.2],
+    [-3.2, -6.2],
+  ],
+  [
+    [8.1, 4.0],
+    [-4.3, 4.0],
+    [8.1, -7.3],
+    [-4.3, -7.3],
+  ],
+  [
+    [8.1, 4.0],
+    [-8.1, 4.0],
+    [8.1, -7.3],
+    [-8.1, -7.3],
+  ],
+];
+/** Where the control tower stands (tiers 2 and 3), [x, z]; its beacon is lit. */
+export const PORT_TOWER: [number, number] = [-3.6, -6.0];
+
+/** A port's tier (0..3) at development d. */
+export function portTier(p: Port, d: number) {
+  let k = 0;
+  for (let i = 1; i < p.tiers.length; i++) if (d >= p.tiers[i]) k = i;
+  return k;
+}
+
+/** Landing pads a port has at development d (0 before it opens). */
+export function padCount(p: Port, d: number) {
+  return d >= p.t ? TIER_PADS[portTier(p, d)] : 0;
+}
 
 /** Development from which the colony launches rockets. */
 export const LAUNCH_FROM = 0.8;
@@ -328,21 +381,27 @@ export function buildLayout(seed = 7): Layout {
   const ports: Port[] = portDirs.map((n, k) => {
     const yaw = portYaw(n);
     const [u, v] = frame(n, yaw);
-    return { n, t: PORT_T[k], yaw, pads: [n, at(n, u, v, PAD_GAP, 0), at(n, u, v, -PAD_GAP, 0)] };
+    const t = PORT_T[k];
+    const tiers = k === 0 ? [0, TIER_AFTER[1], PAD_T[1], PAD_T[2]] : TIER_AFTER.map((a) => t + a);
+    return { n, t, yaw, tiers, pads: [n, at(n, u, v, PAD_GAP, 0), at(n, u, v, -PAD_GAP, 0)] };
   });
   const ground = new Ground();
   const lights: Light[] = [];
-  // Floodlights on the apron corners and a beacon on the control tower.
+  // Floodlights on each tier's masts (out when the next tier moves them) and a beacon on the control tower.
+  // The model's z runs along -v.
   for (const p of ports) {
     const [u, v] = frame(p.n, p.yaw);
-    for (const [x, y] of [
-      [8.1, -4.0],
-      [-8.1, -4.0],
-      [8.1, 7.3],
-      [-8.1, 7.3],
-    ])
-      lights.push({ n: at(p.n, u, v, x, y), up: 4.3, t: p.t });
-    lights.push({ n: at(p.n, u, v, -3.6, 6.0), up: 7.5, t: p.t });
+    PORT_MASTS.forEach((list, k) => {
+      for (const [x, z] of list) {
+        // A mast that stays in the next tier keeps its light.
+        let last = k;
+        while (last + 1 < PORT_MASTS.length && PORT_MASTS[last + 1].some((m) => m[0] === x && m[1] === z)) last++;
+        if (k > 0 && PORT_MASTS[k - 1].some((m) => m[0] === x && m[1] === z)) continue;
+        const up = k < 2 ? 3.3 : 4.3;
+        lights.push({ n: at(p.n, u, v, x, -z), up, t: p.tiers[k], until: last + 1 < PORT_MASTS.length ? p.tiers[last + 1] : undefined });
+      }
+    });
+    lights.push({ n: at(p.n, u, v, PORT_TOWER[0], -PORT_TOWER[1]), up: 7.5, t: p.tiers[2] });
   }
   const nearPort = (n: Dir) => ports.some((p) => angle(n, p.n) * R < PORT_CLEAR);
 

@@ -8,6 +8,8 @@ export interface FieldEvent {
   at: [number, number, number];
   /** Field time it happened at (older saves: 0). */
   t?: number;
+  /** Scrap recipe: 2 = the richer wreck-mix scrap; missing = the original dust-heavy mix (older saves replay it). */
+  v?: number;
 }
 
 export interface FieldSave {

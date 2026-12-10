@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LAUNCH_FROM, STAGES, buildLayout, development, isLand, revealed, stageOf } from '../src/game/planetDev';
+import { LAUNCH_FROM, STAGES, buildLayout, development, isLand, padCount, portTier, revealed, stageOf } from '../src/game/planetDev';
+import { Freighters } from '../src/game/freighter';
 
 const layout = buildLayout();
 
@@ -20,6 +21,29 @@ describe('planet colony layout', () => {
   it('builds only on land', () => {
     for (const b of layout.buildings) expect(isLand(b.n)).toBe(true);
     for (const p of layout.ports) expect(isLand(p.n)).toBe(true);
+  });
+
+  it('grows each port from one launch pad to a three-pad spaceport', () => {
+    const home = layout.ports[0];
+    expect(portTier(home, 0)).toBe(0);
+    expect(padCount(home, 0)).toBe(1);
+    expect(padCount(home, 0.3)).toBe(2);
+    expect(padCount(home, 0.6)).toBe(3);
+    for (const p of layout.ports) {
+      expect(p.tiers[0]).toBe(p.t);
+      for (let i = 1; i < p.tiers.length; i++) expect(p.tiers[i]).toBeGreaterThan(p.tiers[i - 1]);
+      expect(padCount(p, p.t - 0.001)).toBe(0);
+      expect(portTier(p, 1)).toBe(3);
+    }
+    // Every freighter always has its own pad at home.
+    for (let d = 0; d <= 1.0001; d += 0.01) expect(padCount(home, d)).toBeGreaterThanOrEqual(Freighters.countFor(d));
+  });
+
+  it('puts out port floodlights whose masts come down as the port grows', () => {
+    const lit = (d: number) => layout.lights.filter((l) => l.t <= d && (l.until ?? 9) > d).length;
+    expect(layout.lights.some((l) => l.until !== undefined)).toBe(true);
+    for (const l of layout.lights) if (l.until !== undefined) expect(l.until).toBeGreaterThan(l.t);
+    expect(lit(1)).toBeGreaterThan(lit(0));
   });
 
   it('starts with one port and a few huts, and grows steadily to the end', () => {

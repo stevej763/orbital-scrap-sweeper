@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { COL, flatMat, partsMesh } from '../engine/lowpoly';
 import { box, cylY, hoopY, type Geo } from '../engine/shapes';
 import { PAD_TOP, buildingGeometry, cloudGeometry, peakGeometry, portGeometry } from './colonyParts';
-import { BUILDING_COLOURS, KIND_COUNT, LAUNCH_FROM, buildLayout, frame, revealed, type Building, type Dir, type Layout } from './planetDev';
+import { BUILDING_COLOURS, KIND_COUNT, LAUNCH_FROM, buildLayout, frame, padCount, portTier, revealed, type Building, type Dir, type Layout } from './planetDev';
 import { signTexture } from './station';
 import { PLANET, PLANET_MODEL_RADIUS, planetCloud } from './world';
 import { mulberry32 } from './fieldsave';
@@ -98,6 +98,12 @@ export class PlanetView {
   private lights: THREE.Points;
   private lightMat: THREE.ShaderMaterial;
   private ports: THREE.Group[] = [];
+  /** Each port's model at each tier; one shows at a time. */
+  private portTiers: THREE.Group[][] = [];
+  /** The tier each port shows (-1 before it opens). */
+  private shownTier: number[] = [];
+  /** Port tiers growing out of the ground. */
+  private portGrowing: { g: THREE.Group; t: number }[] = [];
   private clouds = new THREE.Group();
   private pulses: { mesh: THREE.Mesh; t: number }[] = [];
   private monuments = new THREE.Group();
@@ -186,23 +192,28 @@ export class PlanetView {
     // Lights: dots that show faintly by day and brightly on the night side.
     const pos = new Float32Array(L.lights.length * 3);
     const warm = new Float32Array(L.lights.length);
+    const until = new Float32Array(L.lights.length);
     L.lights.forEach((l, i) => {
       vec(l.n).multiplyScalar(R + l.up).toArray(pos, i * 3);
       warm[i] = (i * 7919) % 3 === 0 ? 1 : 0;
+      until[i] = l.until ?? 9;
     });
     const lightGeo = new THREE.BufferGeometry();
     lightGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     lightGeo.setAttribute('warm', new THREE.BufferAttribute(warm, 1));
+    lightGeo.setAttribute('until', new THREE.BufferAttribute(until, 1));
     this.lightMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: 3.6 * pixelRatio } },
+      uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: 3.6 * pixelRatio }, uDev: { value: 0 } },
       vertexShader: `
-        uniform vec3 uSun; uniform float uSize; attribute float warm; varying float vNight; varying float vWarm;
+        uniform vec3 uSun; uniform float uSize; uniform float uDev; attribute float warm; attribute float until;
+        varying float vNight; varying float vWarm;
         void main() {
           vNight = smoothstep(0.12, -0.2, dot(normalize(position), uSun));
           vWarm = warm;
-          gl_PointSize = uSize * mix(0.75, 1.0, vNight);
+          // A light whose mast has come down (the port grew past it) goes out.
+          gl_PointSize = uDev >= until ? 0.0 : uSize * mix(0.75, 1.0, vNight);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       // #FFF3A8 and #FFC51F: the brief's beam and sign yellows.
@@ -220,19 +231,37 @@ export class PlanetView {
 
     this.colony.add(this.roads, this.dashes, this.lights, this.monuments, this.clouds);
 
-    // Spaceports: apron, three pads, tower, terminal, fuel farm, hangar and skip yard, with a port number.
-    const portGeo = portGeometry();
+    // Spaceports: one model per tier (a launch pad growing into a three-pad complex), each with its port number.
     const portMat = flatMat('#FFFFFF', true);
     L.ports.forEach((p, k) => {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(portGeo, portMat));
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.95), new THREE.MeshBasicMaterial({ map: signTexture(`Port ${k + 1}`, COL.yellow, COL.ink), transparent: true }));
-      sign.position.set(0.1, 2.05, -5.0);
-      g.add(sign, partsMesh([cylY(0.04, 0.04, 0.7, COL.dark, [-0.8, 1.6, -5.05], 4), cylY(0.04, 0.04, 0.7, COL.dark, [1.0, 1.6, -5.05], 4)]));
+      const signMat = new THREE.MeshBasicMaterial({ map: signTexture(`Port ${k + 1}`, COL.yellow, COL.ink), transparent: true });
+      const tiers = [0, 1, 2, 3].map((tier) => {
+        const t = new THREE.Group();
+        t.add(new THREE.Mesh(portGeometry(tier), portMat));
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.95), signMat);
+        if (tier < 2) {
+          // On its own posts beside the pad: off the slab at the launch pad, on it at the airstrip.
+          const base = tier === 0 ? 0 : 0.25;
+          const z = tier === 0 ? -4.2 : -3.4;
+          const x = tier === 0 ? 0 : 1.7;
+          sign.position.set(x, base + 1.75, z);
+          t.add(sign, partsMesh([cylY(0.04, 0.04, 1.4, COL.dark, [x - 0.9, base + 0.7, z - 0.05], 4), cylY(0.04, 0.04, 1.4, COL.dark, [x + 0.9, base + 0.7, z - 0.05], 4)]));
+        } else {
+          // On the terminal roof.
+          sign.position.set(0.1, 2.05, -5.0);
+          t.add(sign, partsMesh([cylY(0.04, 0.04, 0.7, COL.dark, [-0.8, 1.6, -5.05], 4), cylY(0.04, 0.04, 0.7, COL.dark, [1.0, 1.6, -5.05], 4)]));
+        }
+        t.visible = false;
+        g.add(t);
+        return t;
+      });
       g.applyMatrix4(place(p.n, p.yaw, 1, 1, 1, 0));
       g.visible = false;
       this.colony.add(g);
       this.ports.push(g);
+      this.portTiers.push(tiers);
+      this.shownTier.push(-1);
     });
 
     // Mountains: hills, and snow-capped peaks on the highest ground. Always there.
@@ -327,7 +356,24 @@ export class PlanetView {
     this.roads.count = revealed(L.roads, d);
     this.dashes.count = revealed(this.dashList, d);
     this.lights.geometry.setDrawRange(0, revealed(L.lights, d));
-    this.ports.forEach((g, k) => (g.visible = d >= L.ports[k].t));
+    this.lightMat.uniforms.uDev.value = d;
+    this.ports.forEach((g, k) => {
+      const p = L.ports[k];
+      g.visible = d >= p.t;
+      const tier = g.visible ? portTier(p, d) : -1;
+      const was = this.shownTier[k];
+      if (tier === was) return;
+      this.portTiers[k].forEach((t, i) => (t.visible = i === tier));
+      // A port that grows (or opens) while you watch rises out of the ground with a pulse across its pad.
+      if (!first && tier > was && tier >= 0) {
+        const t = this.portTiers[k][tier];
+        t.scale.y = 0.01;
+        this.portGrowing = this.portGrowing.filter((pg) => !this.portTiers[k].includes(pg.g));
+        this.portGrowing.push({ g: t, t: 0 });
+        this.pulse(k);
+      } else for (const t of this.portTiers[k]) t.scale.y = 1;
+      this.shownTier[k] = tier;
+    });
   }
 
   /** Spaceports open now. */
@@ -351,14 +397,14 @@ export class PlanetView {
     return outPos;
   }
 
-  /** The open port whose pad faces the station most squarely. */
-  bestPort(towards: THREE.Vector3) {
+  /** The open port with a pad for freighter `slot` whose main pad faces the station most squarely. */
+  bestPort(towards: THREE.Vector3, slot = 0) {
     let best = 0;
     let bestDot = -Infinity;
     const pos = new THREE.Vector3();
     const up = new THREE.Vector3();
     for (let k = 0; k < this.layout.ports.length; k++) {
-      if (!this.ports[k].visible) continue;
+      if (padCount(this.layout.ports[k], this.d) <= slot) continue;
       this.portWorld(k, pos, up);
       const dd = up.dot(pos.sub(towards).negate().normalize());
       if (dd > bestDot) {
@@ -424,6 +470,12 @@ export class PlanetView {
         k.trim.instanceMatrix.needsUpdate = true;
       }
     }
+
+    for (const pg of this.portGrowing) {
+      pg.t = Math.min(1, pg.t + dt / (GROW_TIME * 2));
+      pg.g.scale.y = Math.max(0.01, 1 - (1 - pg.t) ** 3);
+    }
+    this.portGrowing = this.portGrowing.filter((pg) => pg.t < 1);
 
     // The clouds drift slowly round the planet's axis.
     this.clouds.rotation.y = Math.sin(this.time * 0.01) * 0.01;

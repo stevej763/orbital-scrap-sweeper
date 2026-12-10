@@ -10,7 +10,7 @@ const planet = {
     up.set(0, 0, 1);
     return pos.copy(PLANET.center).addScaledVector(up, PLANET.radius);
   },
-  bestPort: () => 0,
+  bestPort: (_towards: THREE.Vector3, _slot?: number) => 0,
 } as unknown as PlanetView;
 
 describe('colony freighters', () => {
