@@ -129,7 +129,7 @@ export class Shop {
   private saleBtn = document.getElementById('sale-btn') as HTMLButtonElement;
   private saleRow = document.getElementById('shop-sale')!;
   private list = document.getElementById('shop-list')!;
-  /** Every tool and its upgrades, down the left of the screen beside the counter and the locker. */
+  /** The tool in use and its upgrades (plus the next tool to buy), down the left of the screen beside the counter and the locker. */
   private toolsPanel = document.getElementById('tools-panel')!;
   private toolsList = document.getElementById('tools-list')!;
   private tabs = document.getElementById('shop-tabs')!;
@@ -376,27 +376,23 @@ export class Shop {
   }
 
   /**
-   * The tools panel: the tool in use and its upgrades, then the next tool to buy, then the other
-   * tools you own (best first) with theirs. Swapping tools happens at the tool locker.
+   * The tools panel: the tool in use and its upgrades, then the next tool to buy. Other owned
+   * tools' upgrades only show once you switch to them at the tool locker.
    */
   private renderTools() {
     const { levels } = this.state;
     const inUse = activeTool(levels, this.state.tool);
-    const others = TOOL_IDS.filter((t) => t !== inUse && ownsTool(t, levels)).reverse();
-    const group = (t: ToolId, using: boolean) => {
-      const head = document.createElement('div');
-      head.className = 'tool-head plate';
-      const name = Object.assign(document.createElement('div'), { className: 'tool-name', textContent: TOOL_NAMES[t] });
-      if (using) name.append(Object.assign(document.createElement('span'), { className: 'tool-tag', textContent: 'In use' }));
-      const summary = Object.assign(document.createElement('div'), {
-        className: 'tool-summary',
-        textContent: toolSummary(t, computeStats(levels, TUNING, t)),
-      });
-      head.append(name, summary);
-      this.toolsList.append(head);
-      for (const u of this.toolUpgrades(t)) this.toolsList.append(this.upgradeRow(u));
-    };
-    group(inUse, true);
+    const head = document.createElement('div');
+    head.className = 'tool-head plate';
+    const name = Object.assign(document.createElement('div'), { className: 'tool-name', textContent: TOOL_NAMES[inUse] });
+    name.append(Object.assign(document.createElement('span'), { className: 'tool-tag', textContent: 'In use' }));
+    const summary = Object.assign(document.createElement('div'), {
+      className: 'tool-summary',
+      textContent: toolSummary(inUse, computeStats(levels, TUNING, inUse)),
+    });
+    head.append(name, summary);
+    this.toolsList.append(head);
+    for (const u of this.toolUpgrades(inUse)) this.toolsList.append(this.upgradeRow(u));
     const next = this.nextTool();
     if (next) {
       const head = document.createElement('div');
@@ -405,7 +401,6 @@ export class Shop {
       this.toolsList.append(head);
       this.toolsList.append(this.upgradeRow(next));
     }
-    for (const t of others) group(t, false);
   }
 
   /** Every tool owned, with a button to take it out of the locker. */
@@ -441,7 +436,7 @@ export class Shop {
       this.list.append(row);
     }
     if (TOOL_IDS.every((t) => t === 'hand' || !ownsTool(t, levels))) {
-      this.list.append(Object.assign(document.createElement('div'), { className: 'shop-note', textContent: 'Buy new tools from the list on the left, here or at the parts counter (Tab)' }));
+      this.list.append(Object.assign(document.createElement('div'), { className: 'shop-note', textContent: 'Buy new tools from the list on the left, here or at the parts counter' }));
     }
   }
 

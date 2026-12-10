@@ -834,15 +834,14 @@ function frame(timestamp?: number) {
   const bayRocket = flownNow ? (flownNow.landed ? flownNow.index : -1) : padBerth();
   const atBay = bayRocket >= 0;
   const ending = !completeEl.hidden;
-  const tabKey = input.wasPressed('Tab');
   const eKey = input.wasPressed('KeyE');
   if (!ending && input.wasPressed('KeyL')) {
     if (log.isOpen) closeLog();
     else openLog();
-  } else if (!ending && !log.isOpen && (tabKey || (eKey && (atDock || atBay || atLocker || shop.isOpen)))) {
+  } else if (!ending && !log.isOpen && eKey && (atDock || atBay || atLocker || shop.isOpen)) {
     if (shop.isOpen) closeShop();
-    else if (eKey && atBay) openShop('bay', false, bayRocket);
-    else if (eKey && atLocker) openShop('locker');
+    else if (atBay) openShop('bay', false, bayRocket);
+    else if (atLocker) openShop('locker');
     else openShop('counter', atDock);
   } else if (input.wasPressed('Escape')) {
     if (log.isOpen) closeLog();
