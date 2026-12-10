@@ -124,7 +124,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'beamWidth', name: 'Beam Width', desc: 'Wider tractor beam cone.', kind: 'levelled', baseCost: 12_000, growth: 1.55, maxLevel: 15, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'beamPull', name: 'Beam Pull', desc: 'Beam captures more debris per second.', kind: 'levelled', baseCost: 11_000, growth: 1.5, maxLevel: 20, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'beamSplit', name: 'Beam Split', desc: 'The beam drains one more Stardust Cluster at once, each at full pull.', kind: 'levelled', baseCost: 250_000, growth: 2.2, maxLevel: 4, requires: 'beam', tool: 'beam', section: 'tools' },
-  { id: 'magnet', name: 'Suit Magnet', desc: 'A magnet on your suit pulls in scrap around you.', kind: 'levelled', baseCost: 120_000, growth: 1.6, maxLevel: 15, section: 'suit' },
+  { id: 'magnet', name: 'Suit Magnet', desc: 'A magnet on your suit pulls in scrap around you.', kind: 'levelled', baseCost: 50_000, growth: 1.6, maxLevel: 15, section: 'suit' },
   { id: 'teleporter', name: 'Teleporter Pad', desc: 'STATION: build a pad on the station so Teleports can bring you home.', kind: 'station', baseCost: 5000, growth: 1, maxLevel: 1, requires: 'claw', section: 'station' },
   { id: 'orbMagnet', name: 'Orbital Magnet', desc: 'A giant magnet you place in orbit (G). It pulls in scrap and sells it on its own.', kind: 'levelled', baseCost: 400_000, growth: 1.9, maxLevel: 8, requires: 'beam', section: 'fleet' },
   { id: 'orbRadius', name: 'Magnet Field', desc: 'Orbital magnets pull from further away.', kind: 'levelled', baseCost: 150_000, growth: 1.55, maxLevel: 15, requires: 'orbMagnet', section: 'fleet' },
