@@ -38,7 +38,7 @@ export const STATION = {
   landingPad: new THREE.Vector3(0, -1.4, -18),
   /** Where the first rocket sits on the landing pad, nose pointing away from the station (-z). */
   rocketPark: new THREE.Vector3(0, -0.1, -18),
-  /** The freight port's docking collar under the counter, where the colony freighter docks from below. */
+  /** The freight wharf's berth, out to port in front of the hub: where the colony freighter's centre sits when clamped alongside. */
   freight: new THREE.Vector3(...P.FREIGHT_COLLAR),
 };
 
@@ -175,6 +175,11 @@ export class Station {
     sign.position.set(0, 2.02, 2.98);
     this.group.add(sign, partsMesh([rod([-0.7, 1.5, 2.8], [-0.7, 2.1, 2.92], 0.05, COL.dark), rod([0.7, 1.5, 2.8], [0.7, 2.1, 2.92], 0.05, COL.dark)]));
 
+    // Freight wharf sign, on a frame over the baler
+    const fsign = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.85), new THREE.MeshBasicMaterial({ map: signTexture('Freight', COL.yellow, COL.ink), transparent: true }));
+    fsign.position.set(-3.2, -0.25, 4.95);
+    this.group.add(fsign, partsMesh([rod([-4.0, -1.3, 4.85], [-4.0, -0.2, 4.9], 0.05, COL.dark), rod([-2.4, -1.3, 4.85], [-2.4, -0.2, 4.9], 0.05, COL.dark)]));
+
     scene.add(this.group);
     this.baseReach = boxReach(new THREE.Box3().setFromObject(this.group));
   }
@@ -205,8 +210,8 @@ export class Station {
     };
 
     solid(-1.85, -1.8, 0, 1.85, 1.55, 2.95); // counter booth
-    solid(-0.3, -4.9, 2.55, 0.3, -2.3, 3.15); // freight chute
-    solid(-0.95, -5.5, 2.05, 3.3, -4.85, 3.95); // freight collar and deck
+    solid(P.WHARF.x0, P.WHARF.deckY - 0.65, P.WHARF.z0, P.WHARF.x1, P.WHARF.deckY, P.WHARF.z1); // freight wharf deck
+    solid(-3.7, P.WHARF.deckY, 2.7, -2.1, P.WHARF.deckY + 2.1, 4.9); // baler
 
     put('lamps', p.lamps, [0, 0, 0], () => this.buildLamps(p.lamps));
     if (p.bottles) put('bottles', p.bottles, [0, 0, 0], () => partsMesh(P.bottles(p.bottles)));
