@@ -5,3 +5,5 @@ screenshots
 Dockerfile
 docker-compose.yml
 music-source
+.env
+.env.example

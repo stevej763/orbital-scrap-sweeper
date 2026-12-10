@@ -1,9 +1,9 @@
 services:
-  # Production build served by nginx: http://localhost:8080
+  # Production build served by nginx: http://localhost:${WEB_PORT} (default 8080, set in .env)
   web:
     build: .
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
     restart: unless-stopped
 
   # Vite dev server with hot reload: docker compose --profile dev up dev
