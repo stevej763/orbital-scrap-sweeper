@@ -31,10 +31,10 @@ const LAYOUT = {
   cloudBundles: [30, 80],
   cloudSingles: [100, 400],
   /** Wreck sites: tight piles of high-value scrap, laid out on top of the usual targets far from the station (RICH). */
-  wreckSites: 250,
-  wreckRadius: [1.2, 2.5],
+  wreckSites: 200,
+  wreckRadius: [1.38, 2.875],
   /** Pieces in a wreck site, from the near edge of RICH to its far edge. */
-  wreckPieces: [60, 200],
+  wreckPieces: [50, 160],
   /** Satellite Cores at a wreck's heart: up to this many, more likely further out. */
   wreckCores: 1,
 };
