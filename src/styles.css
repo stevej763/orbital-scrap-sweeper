@@ -11,6 +11,8 @@
   --sky: #0e2430;
   --sky-low: #1c4656;
   --edge: 32px;
+  /* The tools panel down the left while the counter or locker is open, its padding included. */
+  --tools-w: clamp(440px, calc(100vw - 608px - 300px), 568px);
 }
 
 * { box-sizing: border-box; }
@@ -106,6 +108,8 @@ body.piloting #hud-target { display: none; }
 .toast-big { font-size: 28px; font-weight: 900; padding: 16px 28px 11px; }
 
 body.shop-open #toasts { left: calc((100vw - 608px) / 2); }
+body.tools-open #toasts { left: calc(var(--tools-w) + (100vw - var(--tools-w) - 608px) / 2); }
+body.tools-open #receipt { left: calc(var(--tools-w) + var(--edge)); }
 
 /* ---------- receipt ---------- */
 #receipt { position: absolute; left: var(--edge); bottom: var(--edge); width: 236px; background: var(--plate); color: var(--ink);
@@ -169,12 +173,29 @@ body:has(#receipt:not([hidden])) #hud-cargo { visibility: hidden; }
 .btn-sell:disabled { cursor: default; background: var(--empty); color: var(--plate-off); transform: none; }
 .btn-way { background: var(--way); color: #fff; font-weight: 800; font-size: 24px; height: 64px; padding-top: 4px; flex-shrink: 0; }
 
+/* ---------- tools panel (left of the counter and locker) ---------- */
+#tools-panel { position: fixed; top: 0; left: 0; bottom: 0; width: var(--tools-w); padding: var(--edge) 0 var(--edge) var(--edge);
+  display: flex; flex-direction: column; gap: 16px; }
+#tools-panel[hidden] { display: none; }
+#tools-panel h2 { margin: 0; font-weight: 900; font-size: 40px; color: #fff; line-height: 66px; flex-shrink: 0; }
+#tools-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tool-head { flex-shrink: 0; margin-top: 10px; padding: 10px 16px 7px; }
+.tool-head:first-child { margin-top: 0; }
+.tool-name { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 22px; }
+.tool-summary { font-weight: 600; font-size: 15px; margin-top: 2px; }
+@media (max-width: 1500px) {
+  #tools-list .upgrade-icon { width: 44px; height: 44px; }
+  #tools-list div.upgrade-icon { width: 0; }
+  #tools-list .upgrade { padding-left: 14px; }
+}
+.tool-tag { background: var(--sign); color: var(--ink); border-radius: 6px; font-size: 14px; font-weight: 800; padding: 4px 10px 1px; }
+
 /* ---------- title / pause ---------- */
 #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 22px; cursor: pointer; }
 #overlay[hidden] { display: none; }
 body:has(#overlay:not([hidden])) #hud { display: none; }
-body:has(#log:not([hidden])) #shop { display: none; }
+body:has(#log:not([hidden])) #shop, body:has(#log:not([hidden])) #tools-panel { display: none; }
 .title-sign { margin: 0; font-weight: 900; font-size: 64px; line-height: 1; padding: 30px 48px 20px; border-radius: 18px; }
 .title-sign::after { inset: 8px; border-width: 4px; border-radius: 11px; }
 .start-sign { font-weight: 800; font-size: 26px; padding: 16px 32px 11px; }

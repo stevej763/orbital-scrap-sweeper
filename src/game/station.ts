@@ -23,7 +23,7 @@ function boxReach(box: THREE.Box3, at?: THREE.Vector3) {
 export const STATION = {
   dock: new THREE.Vector3(0, 0, 7.5),
   dockRadius: 2.8,
-  /** Tool locker, where tools are bought, upgraded and swapped: a small ring off the hub's front right corner, up over the counter. */
+  /** Tool locker, where tools are swapped: a small ring off the hub's front right corner, up over the counter. */
   locker: new THREE.Vector3(2.7, 4.4, 3.4),
   lockerRadius: 1.8,
   /** Just inside the smallest shield, facing the dock. */

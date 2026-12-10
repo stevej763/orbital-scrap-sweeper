@@ -30,19 +30,31 @@ const LAYOUT = {
   cloudRadius: [4, 8],
   cloudBundles: [30, 80],
   cloudSingles: [100, 400],
-  /** Orbital speed (m/s) at the station's ring radius; inner rings go faster, outer slower. */
-  speedAtStation: 0.25,
 };
+
+/**
+ * Stardust Clusters are rare near the station and build up steadily further out, so the early
+ * game is scrap and single flecks unless you fly a good way out. Measured from the station when
+ * the field is laid out: `floor` of the usual density inside `inner` (m), rising along a curve
+ * (`power` > 1 starts gently) to the full density at `outer`.
+ */
+export const QUIET = { inner: 150, outer: 900, floor: 0.01, power: 1.6 };
+/** Share of the usual Stardust Clusters laid out at p. */
+export function stardustDensity(p: THREE.Vector3) {
+  const d = p.distanceTo(SHIELD.center);
+  const k = Math.min(1, Math.max(0, (d - QUIET.inner) / (QUIET.outer - QUIET.inner)));
+  return QUIET.floor + (1 - QUIET.floor) * k ** QUIET.power;
+}
 const AXIS = PLANET.center;
 const STATION_R = Math.hypot(AXIS.x, AXIS.z);
 const BAND_AREA = RING_BANDS.map(([a, b]) => b * b - a * a);
 const TOTAL_AREA = BAND_AREA.reduce((s, x) => s + x, 0);
 
 /** Typical orbital speed (m/s) of scrap this far from the planet's axis (each cluster varies a little round it). */
-export const scrapOrbitSpeed = (r: number) => LAYOUT.speedAtStation * Math.sqrt(STATION_R / Math.max(r, 1));
+export const scrapOrbitSpeed = (r: number) => STATION_ORBIT.speed * Math.sqrt(STATION_R / Math.max(r, 1));
 
 /** Bump whenever the layout changes: a saved field only replays onto the layout it came from. */
-const FIELD_VERSION = 7;
+const FIELD_VERSION = 8;
 
 /**
  * Stardust Clusters (called bundles in the code, since "cluster" means a group of pieces here):
@@ -355,17 +367,19 @@ export class DebrisField {
 
   /**
    * Start a cluster centred at p, orbiting at `speed` m/s round the planet (0 = still beside the
-   * station). Stored in the station's frame, so the station's own orbit is taken off.
+   * station). Stored in the station's frame, so the station's own orbit is taken off. `birth` is
+   * the field time it appears at p (the layout is at time 0; events come later).
    */
   private beginCluster(p: THREE.Vector3, speed: number, expand = 0, birth = 0) {
     const c = this.nClusters++;
     if (c >= MAX_CLUSTERS) throw new Error('debris: out of clusters');
     const r = Math.hypot(p.x - AXIS.x, p.z - AXIS.z);
     const c4 = c * 4;
+    const omega = r > 1e-3 && speed !== 0 ? speed / r - STATION_ORBIT.omega : 0;
     this.orbit[c4] = r;
     this.orbit[c4 + 1] = p.y;
-    this.orbit[c4 + 2] = Math.atan2(p.z - AXIS.z, p.x - AXIS.x);
-    this.orbit[c4 + 3] = r > 1e-3 && speed !== 0 ? speed / r - STATION_ORBIT.omega : 0;
+    this.orbit[c4 + 2] = Math.atan2(p.z - AXIS.z, p.x - AXIS.x) - omega * birth;
+    this.orbit[c4 + 3] = omega;
     this.extra[c4] = birth;
     this.extra[c4 + 1] = expand;
     this.cStart[c] = this.count;
@@ -439,7 +453,8 @@ export class DebrisField {
       const t = rand() < LAYOUT.blobNuts ? NUT : DUST;
       if (this.addPiece(c, t, gauss() * radius, gauss() * radius * 0.7, gauss() * radius) >= 0) added++;
     }
-    const nb = Math.floor(between(LAYOUT.blobBundles));
+    // Fewer Stardust Clusters near the station (QUIET).
+    const nb = Math.round(between(LAYOUT.blobBundles) * stardustDensity(center));
     for (let k = 0; k < nb; k++) this.addPiece(c, DUST, gauss() * radius * 0.8, gauss() * radius * 0.55, gauss() * radius * 0.8, this.bundleLoad());
     return added;
   }
@@ -447,8 +462,12 @@ export class DebrisField {
   /** A loose cloud of Stardust Clusters with a sprinkle of single flecks. */
   private spawnBundleCloud(center: THREE.Vector3, radius: number, speed: number) {
     const c = this.beginCluster(center, speed);
-    const nb = Math.floor(between(LAYOUT.cloudBundles));
-    for (let k = 0; k < nb; k++) this.addPiece(c, DUST, gauss() * radius, gauss() * radius * 0.6, gauss() * radius, this.bundleLoad());
+    // Near the station (QUIET) clouds are rarer (stardustFieldPoint) and also thinner and wider,
+    // so the few clusters there are spread out rather than bunched. The two thinnings multiply to the density.
+    const thin = Math.sqrt(stardustDensity(center));
+    const nb = Math.max(1, Math.round(between(LAYOUT.cloudBundles) * thin));
+    const wide = radius * Math.min(2.5, 1 / Math.sqrt(thin));
+    for (let k = 0; k < nb; k++) this.addPiece(c, DUST, gauss() * wide, gauss() * wide * 0.6, gauss() * wide, this.bundleLoad());
     const ns = Math.floor(between(LAYOUT.cloudSingles));
     for (let k = 0; k < ns; k++) this.addPiece(c, DUST, gauss() * radius, gauss() * radius * 0.7, gauss() * radius);
   }
@@ -479,10 +498,17 @@ export class DebrisField {
     return new THREE.Vector3(AXIS.x + Math.cos(a) * r, AXIS.y + gauss() * LAYOUT.height, AXIS.z + Math.sin(a) * r);
   }
 
+  /** A centre for Stardust Clusters: like randomFieldPoint, but thinned out near the station (QUIET). */
+  private stardustFieldPoint(): THREE.Vector3 {
+    let p = this.randomFieldPoint();
+    for (let k = 0; k < 200 && rand() >= Math.sqrt(stardustDensity(p)); k++) p = this.randomFieldPoint();
+    return p;
+  }
+
   /** Orbital speed (m/s) for a cluster at p: Kepler-ish, so inner rings overtake outer ones. */
   private orbitSpeed(p: THREE.Vector3) {
     const r = Math.max(1, Math.hypot(p.x - AXIS.x, p.z - AXIS.z));
-    return LAYOUT.speedAtStation * Math.sqrt(STATION_R / r) * (0.85 + rand() * 0.3);
+    return scrapOrbitSpeed(r) * (0.97 + rand() * 0.06);
   }
 
   /** Lay out a fresh field. The same seed always gives the same field. */
@@ -526,7 +552,7 @@ export class DebrisField {
     // ...then loose clouds of Stardust Clusters make up the rest of the Stardust.
     guard = 0;
     while (this.typeRemaining[DUST] < target(DUST) && guard++ < 20000) {
-      const p = this.randomFieldPoint();
+      const p = this.stardustFieldPoint();
       this.spawnBundleCloud(p, between(LAYOUT.cloudRadius), this.orbitSpeed(p));
     }
     for (let k = 0; k < target(CORE); k++) {
@@ -539,6 +565,9 @@ export class DebrisField {
   /** Add a bonus-scrap event's pieces (seeded, so it replays on load). Returns pieces added. */
   addEvent(ev: FieldEvent, replay = false): number {
     const from = this.count;
+    // When it happened (field time), so it replays at the same spot on load.
+    if (ev.t === undefined) ev.t = replay ? 0 : this.time;
+    const birth = ev.t;
     rand = mulberry32(ev.seed);
     let added = 0;
     try {
@@ -547,10 +576,10 @@ export class DebrisField {
         // A trail of small clusters knocked loose along the shower's path.
         const dir = new THREE.Vector3(rand() - 0.5, (rand() - 0.5) * 0.3, rand() - 0.5).normalize();
         const speed = this.orbitSpeed(at);
-        for (let k = -2; k <= 2; k++) added += this.spawnCluster(at.clone().addScaledVector(dir, k * 7), 1.4, 45, speed, false);
+        for (let k = -2; k <= 2; k++) added += this.spawnCluster(at.clone().addScaledVector(dir, k * 7), 1.4, 45, speed, false, 0, birth);
       } else {
         // Two satellites collide: an expanding cloud with jackpot pieces in it.
-        const c = this.beginCluster(at, 0, 1.5, replay ? -1e6 : this.time);
+        const c = this.beginCluster(at, this.orbitSpeed(at), 1.5, birth);
         for (let k = 0; k < 180; k++) {
           const t = this.pickType();
           if (this.addPiece(c, t, gauss() * 2.5, gauss() * 2, gauss() * 2.5) >= 0) added++;
@@ -590,7 +619,14 @@ export class DebrisField {
     for (let i = 0; i < this.count; i++) {
       if (this.loadMax[i] && !this.taken[i] && this.load[i] < this.loadMax[i]) loads.push(i, this.load[i]);
     }
-    return { v: FIELD_VERSION, seed: this.seed, events: [...this.events], taken: encodeBits(this.taken.subarray(0, this.count)), loads };
+    return {
+      v: FIELD_VERSION,
+      seed: this.seed,
+      time: this.time,
+      events: [...this.events],
+      taken: encodeBits(this.taken.subarray(0, this.count)),
+      loads,
+    };
   }
 
   /** Regenerate a saved field and remove what was already collected. False if the save is from an older layout. */
@@ -605,6 +641,9 @@ export class DebrisField {
       const i = loads[k];
       if (i >= 0 && i < this.count && this.loadMax[i]) this.extract(i, this.load[i] - loads[k + 1]);
     }
+    // Carry on from where the orbits were, so beacons and magnets stay over the same piles.
+    this.time = Number.isFinite(save.time) ? save.time! : 0;
+    for (let c = 0; c < this.nClusters; c++) this.cacheCluster(c);
     this.dirtyAll = true;
     return true;
   }

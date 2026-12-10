@@ -283,11 +283,11 @@ describe('salvage rocket', () => {
     expect(fuelToReturn(140, 28)).toBeLessThan(fuelToReturn(140, 14));
   });
 
-  it('builds a fleet of up to eight rockets, each dearer than the last', () => {
+  it('builds a fleet of up to eight rockets, each at the same price', () => {
     const r = UPGRADE_BY_ID.rocket;
     expect(r.kind).toBe('levelled');
     expect(r.maxLevel).toBe(8);
-    expect(upgradeCost(r, 1)).toBeGreaterThan(upgradeCost(r, 0));
+    expect(upgradeCost(r, 7)).toBe(upgradeCost(r, 0));
   });
 
   it('beam emitters add directions: nose, sides, rear, top and bottom, then all round', () => {

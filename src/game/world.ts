@@ -12,14 +12,15 @@ export const PLANET = {
 };
 
 /**
- * The station orbits the planet faster than the scrap in its ring, so the field drifts past it
- * from the front. The game runs in the station's frame (the station stays at the origin): every
- * orbit's angular speed has `omega` taken off, and the planet, sun and stars turn the other way.
+ * The station orbits with the scrap in its ring, like any real orbit: scrap beside it hardly
+ * moves, the inner rings slowly overtake it and the outer rings slowly fall behind (Kepler).
+ * The game runs in the station's frame (the station stays at the origin): every orbit's angular
+ * speed has `omega` taken off, and the planet, sun and stars turn the other way.
  */
 export const STATION_ORBIT = {
-  /** The station's speed along its orbit (m/s). The scrap in its ring does about 0.25 m/s. */
-  speed: 0.6,
-  /** Radians a second; one lap takes 2π / omega seconds (about 79 minutes). */
+  /** The station's speed along its orbit (m/s), the same as the scrap at its radius. */
+  speed: 0.25,
+  /** Radians a second; one lap takes 2π / omega seconds (about 3 hours). */
   omega: 0,
 };
 STATION_ORBIT.omega = STATION_ORBIT.speed / Math.hypot(PLANET.center.x, PLANET.center.z);

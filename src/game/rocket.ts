@@ -9,6 +9,7 @@ import {
   compactRoom,
   computeRocketStats,
   emitterDirs,
+  emitterPull,
   emptyLevels,
   fuelToReturn,
   rocketHoldUsed,
@@ -513,7 +514,7 @@ export class Rocket {
     if (insideShield(this.pos)) return;
     const s = this.stats;
     const dirs = emitterDirs(s.emitterLevel);
-    const nEmit = dirs === 'sphere' ? POD_ORDER.length : dirs.length;
+    const nEmit = emitterPull(s.emitterLevel);
     this.budget = Math.min(this.budget + s.rate * nEmit * dt, s.rate * nEmit * 0.5 + 1);
     this.queryTimer -= dt;
     if (this.queryTimer > 0) return;

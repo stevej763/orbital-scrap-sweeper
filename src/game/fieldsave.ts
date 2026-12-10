@@ -6,12 +6,16 @@ export interface FieldEvent {
   kind: 'meteors' | 'collision';
   seed: number;
   at: [number, number, number];
+  /** Field time it happened at (older saves: 0). */
+  t?: number;
 }
 
 export interface FieldSave {
   /** Layout version (FIELD_VERSION in debris.ts). Saves from another layout start a fresh field. */
   v?: number;
   seed: number;
+  /** Field time (s): where every orbit has got to. Older saves start at 0. */
+  time?: number;
   events?: FieldEvent[];
   /** Base64 bitset over every piece, 1 = taken. */
   taken: string;

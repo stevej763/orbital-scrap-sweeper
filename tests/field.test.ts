@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BUNDLE, CAP, DebrisField, FLOAT, bundleRadius } from '../src/game/debris';
+import { BUNDLE, CAP, DebrisField, FLOAT, QUIET, bundleRadius, scrapOrbitSpeed } from '../src/game/debris';
+import { magnetOmega } from '../src/game/magnets';
+import { STATION_ORBIT } from '../src/game/world';
+import { TUNING } from '../src/game/economy';
 import { PLANET, PLAY_RADIUS, RING_BANDS, SHIELD, shieldPush } from '../src/game/world';
 import { decodeBits, encodeBits, mulberry32 } from '../src/game/fieldsave';
 import { ITEMS, ITEM_IDS, licenceMult, licencesFor } from '../src/game/economy';
@@ -72,6 +75,20 @@ describe('the big field', () => {
     expect(b.clearedFraction).toBeCloseTo(a.clearedFraction);
   });
 
+  it('saves where the orbits have got to, so a reload puts every piece back where it was', () => {
+    const a = makeField(7);
+    step(a, 0.05);
+    for (let k = 0; k < 40; k++) step(a, 0.05);
+    a.time += 1800; // half an hour of orbiting
+    step(a, 0.05);
+    const b = new DebrisField(new THREE.Scene());
+    expect(b.restore(a.serialize())).toBe(true);
+    expect(b.time).toBeCloseTo(a.time);
+    const pa = new THREE.Vector3();
+    const pb = new THREE.Vector3();
+    for (let i = 0; i < a.count; i += 9973) expect(b.getPos(i, pb).distanceTo(a.getPos(i, pa))).toBeLessThan(1e-3);
+  });
+
   it('refuses saves from the old per-zone layout', () => {
     const f = new DebrisField(new THREE.Scene());
     expect(f.restore({ seed: 1, taken: { dust: '' } } as never)).toBe(false);
@@ -105,11 +122,14 @@ describe('the big field', () => {
         expect(p.distanceTo(PLANET.center)).toBeLessThan(PLAY_RADIUS);
       }
     }
-    // and it really does move round the planet
-    const a = f.getPos(f.count - 1, new THREE.Vector3());
+    // and it really does move round the planet (scrap in the station's own ring keeps pace with it, the rest drifts by)
+    const sample = Array.from({ length: 200 }, (_, k) => Math.floor((k * f.count) / 200));
+    const before = sample.map((i) => f.getPos(i, new THREE.Vector3()));
     step(f, 600);
-    if (f.getPos(f.count - 1, p).distanceTo(a) > 50) moved++;
-    expect(moved).toBe(1);
+    sample.forEach((i, k) => {
+      if (f.getPos(i, p).distanceTo(before[k]) > 50) moved++;
+    });
+    expect(moved).toBeGreaterThan(20);
   });
 
   it('keeps every piece outside the station\'s shield as the field turns', () => {
@@ -206,6 +226,18 @@ describe('events and gold', () => {
     expect(b.total).toBe(a.total);
     expect(b.remaining).toBe(a.remaining);
     expect(b.off.subarray(0, b.count)).toEqual(a.off.subarray(0, a.count));
+  });
+
+  it('bonus scrap turns up where it was asked for, mid-game too, and stays there after a reload', () => {
+    const a = makeField(5);
+    a.time = 5000;
+    a.addEvent({ kind: 'collision', seed: 99, at: [300, 0, -200] });
+    const c = (a as unknown as { nClusters: number }).nClusters - 1;
+    const p = new THREE.Vector3();
+    expect(a.clusterPos(c, p).distanceTo(new THREE.Vector3(300, 0, -200))).toBeLessThan(1e-3);
+    const b = new DebrisField(new THREE.Scene());
+    b.restore(a.serialize());
+    expect(b.clusterPos(c, p).distanceTo(new THREE.Vector3(300, 0, -200))).toBeLessThan(1e-3);
   });
 
   it('gold variants are rare, seeded, and survive a reload', () => {
@@ -373,5 +405,49 @@ describe('rocket targeting', () => {
   it('cluster centres sit outside the station\'s shield', () => {
     const p = new THREE.Vector3();
     for (let c = 0; c < 500; c++) if (f.clusterLeft(c) > 0) expect(f.clusterPos(c, p).distanceTo(SHIELD.center)).toBeGreaterThanOrEqual(SHIELD.radius - 1e-6);
+  });
+});
+
+describe('orbits', () => {
+  it('the station moves with the scrap in its ring', () => {
+    expect(scrapOrbitSpeed(Math.hypot(PLANET.center.x, PLANET.center.z))).toBeCloseTo(STATION_ORBIT.speed);
+  });
+
+  it('seen from the station, inner rings drift slowly forward and outer rings slowly back', () => {
+    const rel = (r: number) => r * (scrapOrbitSpeed(r) / r - STATION_ORBIT.omega);
+    const [inner, , outer] = RING_BANDS;
+    expect(rel(inner[0])).toBeGreaterThan(0);
+    expect(rel(inner[0])).toBeLessThan(0.3);
+    expect(rel(outer[1])).toBeLessThan(0);
+    expect(rel(outer[1])).toBeGreaterThan(-0.3);
+  });
+
+  it('magnets creep forward through the scrap around them, not race off', () => {
+    for (const r of [300, 450, 600]) {
+      const ahead = r * (magnetOmega(r) - (scrapOrbitSpeed(r) / r - STATION_ORBIT.omega));
+      expect(ahead).toBeCloseTo(TUNING.magnetSweep);
+    }
+  });
+});
+
+describe('the quiet zone round the station', () => {
+  it('has few Stardust Clusters near the station, and plenty further out', () => {
+    const f = makeField(21);
+    const p = new THREE.Vector3();
+    let near = 0;
+    let far = 0;
+    // Same-size patches: one round the station, one the same distance on from the far side of the zone.
+    const farAt = new THREE.Vector3();
+    const ang = Math.atan2(-PLANET.center.z, -PLANET.center.x) + Math.PI; // across the planet from the station
+    const R = Math.hypot(PLANET.center.x, PLANET.center.z);
+    farAt.set(PLANET.center.x + Math.cos(ang) * R, 0, PLANET.center.z + Math.sin(ang) * R);
+    for (let i = 0; i < f.count; i++) {
+      if (!f.isBundle(i)) continue;
+      f.getPos(i, p);
+      if (p.distanceTo(SHIELD.center) < QUIET.inner) near++;
+      else if (p.distanceTo(farAt) < QUIET.inner) far++;
+    }
+    expect(far).toBeGreaterThan(500);
+    expect(near).toBeLessThan(far * 0.1);
   });
 });

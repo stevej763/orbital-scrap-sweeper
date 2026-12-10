@@ -86,7 +86,7 @@ export interface UpgradeDef {
   bay?: boolean;
   /** Bought for one rocket at a time: its level lives in that rocket's own levels (RocketSave.levels). */
   perRocket?: boolean;
-  /** Which tab of the parts counter it is sold under (rocket bay upgrades have none; 'tools' is sold at the tool locker). */
+  /** Which tab of the parts counter it is sold under (rocket bay upgrades have none; 'tools' is listed in the tools panel, left of the counter). */
   section?: ShopSection;
 }
 
@@ -132,15 +132,15 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, where a Salvage Rocket can be built.', kind: 'station', baseCost: 1_500_000, growth: 1, maxLevel: 1, requires: 'orbMagnet', section: 'station' },
   // The rocket fleet: each level builds another rocket on its own berth. Rockets fly themselves, fill
   // their holds, then land and sell. Their upgrades are bought for one rocket at a time.
-  { id: 'rocket', name: 'Salvage Rocket', desc: 'Build a rocket on its own berth. It flies out on its own, fills its hold, then lands and sells it. Climb in with F to fly it yourself.', kind: 'levelled', baseCost: 4_000_000, growth: 2.5, maxLevel: MAX_ROCKETS, requires: 'landingPad', bay: true },
-  { id: 'rocketEmitters', name: 'Beam Emitters', desc: 'More tractor beams on this rocket: sides, then rear, then top and bottom, then all round.', kind: 'levelled', baseCost: 1_500_000, growth: 3, maxLevel: 4, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketRange', name: 'Emitter Reach', desc: 'This rocket\'s beams reach further.', kind: 'levelled', baseCost: 600_000, growth: 1.55, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketPull', name: 'Emitter Pull', desc: 'This rocket\'s beams pull in more scrap a second.', kind: 'levelled', baseCost: 600_000, growth: 1.5, maxLevel: 20, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketHold', name: 'Rocket Hold', desc: 'A bigger hold on this rocket.', kind: 'levelled', baseCost: 500_000, growth: 1.5, maxLevel: 30, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketEngine', name: 'Main Engine', desc: 'This rocket flies faster.', kind: 'levelled', baseCost: 500_000, growth: 1.6, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketFuel', name: 'Fuel Tank', desc: 'This rocket stays out longer and works further from the station.', kind: 'levelled', baseCost: 400_000, growth: 1.5, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketNav', name: 'Nav Computer', desc: 'This rocket picks better places to work: denser piles first, then more valuable scrap.', kind: 'levelled', baseCost: 2_000_000, growth: 3, maxLevel: 3, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'compactor', name: 'Compactor', desc: 'Stardust and Nuts in this rocket\'s hold take less room and sell for more.', kind: 'levelled', baseCost: 1_000_000, growth: 1.8, maxLevel: 8, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocket', name: 'Salvage Rocket', desc: 'Build a rocket on its own berth. It flies out on its own, fills its hold, then lands and sells it. Climb in with F to fly it yourself.', kind: 'levelled', baseCost: 1_000_000, growth: 1, maxLevel: MAX_ROCKETS, requires: 'landingPad', bay: true },
+  { id: 'rocketEmitters', name: 'Beam Emitters', desc: 'More tractor beams on this rocket: sides, then rear, then top and bottom, then all round.', kind: 'levelled', baseCost: 400_000, growth: 2.5, maxLevel: 4, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketRange', name: 'Emitter Reach', desc: 'This rocket\'s beams reach further.', kind: 'levelled', baseCost: 50_000, growth: 1.3, maxLevel: 8, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketPull', name: 'Emitter Pull', desc: 'This rocket\'s beams pull in more scrap a second.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketHold', name: 'Rocket Hold', desc: 'A bigger hold on this rocket.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketEngine', name: 'Main Engine', desc: 'This rocket flies faster.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 12, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketFuel', name: 'Fuel Tank', desc: 'This rocket stays out longer and works further from the station.', kind: 'levelled', baseCost: 40_000, growth: 1.25, maxLevel: 10, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketNav', name: 'Nav Computer', desc: 'This rocket picks better places to work: denser piles first, then more valuable scrap.', kind: 'levelled', baseCost: 300_000, growth: 3, maxLevel: 3, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'compactor', name: 'Compactor', desc: 'Stardust and Nuts in this rocket\'s hold take less room and sell for more.', kind: 'levelled', baseCost: 250_000, growth: 1.6, maxLevel: 6, requires: 'rocket', bay: true, perRocket: true },
   { id: 'fleetBeacon', name: 'Fleet Beacon', desc: 'A beacon you place in the rings (B). Rockets sent to it on the fleet board work round it.', kind: 'levelled', baseCost: 1_000_000, growth: 2, maxLevel: 3, requires: 'rocket', section: 'fleet' },
 ];
 
@@ -197,10 +197,10 @@ export const TUNING = {
   offlineEfficiency: 0.5,
   maxOfflineSeconds: 8 * 3600,
   /**
-   * How fast an orbital magnet travels round the planet (m/s). Well ahead of the scrap, so an
-   * early magnet skims a share off a long stretch instead of emptying the patch it is in.
+   * How much faster than the scrap around it an orbital magnet goes round the planet (m/s). It
+   * creeps forward through the rings, so it skims a long stretch instead of emptying one patch.
    */
-  magnetOrbitSpeed: 3.5,
+  magnetSweep: 0.3,
   /** How fast an orbital magnet drifts towards nearby piles of scrap (m/s), on top of its orbit. */
   magnetDrift: 0.4,
   /** How far an orbital magnet can sense piles of scrap (m). */
@@ -208,7 +208,9 @@ export const TUNING = {
   /** Rocket top speed before Main Engine upgrades (m/s). */
   rocketSpeed: 14,
   /** Pieces a second each rocket emitter pulls in before Emitter Pull upgrades. */
-  rocketRate: 20,
+  rocketRate: 100,
+  /** A new rocket's hold before Rocket Hold upgrades. */
+  rocketHold: 10_000,
   /** How far behind the rocket the chase camera sits (m). */
   rocketChase: 9,
   /** Draw the rocket's beam cones (they still pull scrap when hidden). */
@@ -216,7 +218,7 @@ export const TUNING = {
   /** Pieces per second an orbital magnet pulls in. */
   magnetRate: 15,
   /** Seconds of flying on a full tank before Fuel Tank upgrades (fuel burns 1 a second under thrust). */
-  rocketFuel: 150,
+  rocketFuel: 220,
   /** Fuel a second while a rocket hovers or coasts (under thrust it is 1). */
   rocketIdleBurn: 0.4,
   /** Seconds a rocket waits on its berth between trips. */
@@ -298,15 +300,16 @@ export interface RocketStats {
 export type RocketLevels = Partial<Record<UpgradeId, number>>;
 
 export function computeRocketStats(rl: RocketLevels, t: Tuning = TUNING): RocketStats {
-  const l = (id: UpgradeId) => rl[id] ?? 0;
+  // Clamped to each upgrade's max, so a save from before a max was lowered can't overshoot.
+  const l = (id: UpgradeId) => Math.min(rl[id] ?? 0, UPGRADE_BY_ID[id].maxLevel);
   const speed = t.rocketSpeed * 1.12 ** l('rocketEngine');
   return {
     emitterLevel: l('rocketEmitters'),
-    range: 14 + 3 * l('rocketRange'),
+    range: 16 + 2.5 * l('rocketRange'),
     halfAngle: (18 * Math.PI) / 180,
-    rate: t.rocketRate * 1.3 ** l('rocketPull'),
+    rate: t.rocketRate * 1.25 ** l('rocketPull'),
     pullSpeed: 12 * 1.15 ** l('rocketPull'),
-    cap: Math.floor(t.baseCargo * 10 * 1.4 ** l('rocketHold')),
+    cap: Math.floor(t.rocketHold * 1.25 ** l('rocketHold')),
     speed,
     accel: speed * 1.8,
     compactLevel: l('compactor'),
@@ -580,6 +583,12 @@ export function emitterDirs(level: number): [number, number, number][] | 'sphere
   if (level >= 2) dirs.push([0, 0, 1]);
   if (level >= 3) dirs.push([0, 1, 0], [0, -1, 0]);
   return dirs;
+}
+
+/** Beams' worth of pull a rocket has at this Beam Emitters level: all round pulls like eight. */
+export function emitterPull(level: number): number {
+  const dirs = emitterDirs(level);
+  return dirs === 'sphere' ? 8 : dirs.length;
 }
 
 /** Items the compactor squashes. */

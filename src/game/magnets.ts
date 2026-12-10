@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TUNING, type ItemId, type Stats } from './economy';
 import { COL, part, partsMesh } from '../engine/lowpoly';
-import type { DebrisField } from './debris';
+import { scrapOrbitSpeed, type DebrisField } from './debris';
 import { PLANET, PLAY_RADIUS, STATION_ORBIT } from './world';
 import type { GameState, PlacedMagnet } from './state';
 
@@ -19,6 +19,12 @@ const MAX_R = PLAY_RADIUS - 10;
 const MAX_HEIGHT = 40;
 const _v = new THREE.Vector3();
 const R = Math.PI / 2;
+
+/** A magnet's angular speed round the planet in the station's frame (rad/s), at r from the axis. */
+export function magnetOmega(r: number) {
+  const rr = Math.max(1, r);
+  return (scrapOrbitSpeed(rr) + TUNING.magnetSweep) / rr - STATION_ORBIT.omega;
+}
 
 interface Slot {
   data: PlacedMagnet;
@@ -44,8 +50,8 @@ export interface MagnetHooks {
 }
 
 /**
- * Orbital magnets: placed by the player, they orbit the planet a bit faster than the scrap so they
- * sweep a band of the rings, pulling in everything within their radius. What they pull is sold
+ * Orbital magnets: placed by the player, they orbit the planet a little faster than the scrap
+ * around them (TUNING.magnetSweep), so they creep forward through a band of the rings, pulling in everything within their radius. What they pull is sold
  * remotely, like the drones, so they keep working without the player.
  */
 export class Magnets {
@@ -164,7 +170,7 @@ export class Magnets {
     for (const s of this.slots) {
       if (!s) continue;
       const d = s.data;
-      d.angle += (TUNING.magnetOrbitSpeed / Math.max(1, d.r) - STATION_ORBIT.omega) * dt;
+      d.angle += magnetOmega(d.r) * dt;
       this.driftTowardsScrap(s, dt, stats);
       if (d.angle > Math.PI * 2) d.angle -= Math.PI * 2;
       if (d.angle < 0) d.angle += Math.PI * 2;
@@ -234,8 +240,9 @@ export class Magnets {
   }
 
   /**
-   * While you were away: each magnet carries on round its orbit, pulling in what it passes
-   * (at most one lap's worth of sweeping, at the offline efficiency).
+   * While you were away: each magnet carries on through the rings, pulling in what it passes
+   * (at most one lap's worth of sweeping, at the offline efficiency). The field's orbits don't
+   * move while you are away, so the magnet only moves by how far it gets ahead of the scrap.
    */
   fillOffline(seconds: number, stats: Stats): number {
     let total = 0;
@@ -244,7 +251,7 @@ export class Magnets {
       if (!s) continue;
       const d = s.data;
       let budget = Math.floor(stats.orbRate * secs * TUNING.offlineEfficiency);
-      const travel = TUNING.magnetOrbitSpeed * secs;
+      const travel = TUNING.magnetSweep * secs;
       const sweep = Math.min(travel, Math.PI * 2 * d.r);
       const steps = Math.max(1, Math.ceil(sweep / stats.orbRadius));
       const stepAngle = sweep / d.r / steps;
@@ -271,8 +278,8 @@ export class Magnets {
           }
         }
       }
-      // End up where the orbit would have taken it, in the station's frame.
-      const a = (d.angle + (travel - sweep) / d.r - STATION_ORBIT.omega * secs) % (Math.PI * 2);
+      // End up as far ahead of the scrap as the whole time away would have taken it.
+      const a = (d.angle + (travel - sweep) / d.r) % (Math.PI * 2);
       d.angle = a < 0 ? a + Math.PI * 2 : a;
       this.place(s);
     }

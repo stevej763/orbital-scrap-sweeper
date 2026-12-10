@@ -103,7 +103,7 @@ export interface ShopHooks {
   pickTool(tool: ToolId): void;
 }
 
-/** One line on what a tool does, for its row in the Tools tab. */
+/** One line on what a tool does, for the tools panel and the locker. */
 function toolSummary(tool: ToolId, s: ReturnType<typeof computeStats>): string {
   const deg = (r: number) => ((r * 2 * 180) / Math.PI).toFixed(0);
   switch (tool) {
@@ -129,8 +129,11 @@ export class Shop {
   private saleBtn = document.getElementById('sale-btn') as HTMLButtonElement;
   private saleRow = document.getElementById('shop-sale')!;
   private list = document.getElementById('shop-list')!;
+  /** Every tool and its upgrades, down the left of the screen beside the counter and the locker. */
+  private toolsPanel = document.getElementById('tools-panel')!;
+  private toolsList = document.getElementById('tools-list')!;
   private tabs = document.getElementById('shop-tabs')!;
-  /** The parts counter tab showing. Kept between visits. (Tools are sold at the tool locker, not here.) */
+  /** The parts counter tab showing. Kept between visits. (Tools are sold in the tools panel, not a tab.) */
   private tab: ShopSection = 'suit';
   /** The rocket bay tab showing: a rocket (from 0), or the fleet board. */
   private bayTab: number | 'board' = 0;
@@ -153,7 +156,7 @@ export class Shop {
       this.lastKey = '';
       this.render();
     });
-    this.list.addEventListener('click', (e) => {
+    const onClick = (e: MouseEvent) => {
       const pick = (e.target as HTMLElement).closest('button[data-tool]') as HTMLButtonElement | null;
       if (pick) {
         hooks.pickTool(pick.dataset.tool as ToolId);
@@ -178,7 +181,9 @@ export class Shop {
       const id = btn.dataset.id as UpgradeId;
       const rk = btn.dataset.rocket;
       if (hooks.buy(id, rk === undefined ? undefined : Number(rk))) this.flashId = id;
-    });
+    };
+    this.list.addEventListener('click', onClick);
+    this.toolsList.addEventListener('click', onClick);
     this.saleBtn.addEventListener('click', () => {
       if (this.hooks.sale(this.mode).here) this.hooks.sell(this.mode);
     });
@@ -194,6 +199,9 @@ export class Shop {
     this.isOpen = true;
     this.el.hidden = false;
     document.body.classList.add('shop-open');
+    const tools = mode !== 'bay';
+    this.toolsPanel.hidden = !tools;
+    document.body.classList.toggle('tools-open', tools);
     this.lastKey = '';
     this.render();
   }
@@ -201,7 +209,8 @@ export class Shop {
   close() {
     this.isOpen = false;
     this.el.hidden = true;
-    document.body.classList.remove('shop-open');
+    this.toolsPanel.hidden = true;
+    document.body.classList.remove('shop-open', 'tools-open');
   }
 
   /** Cheap to call every frame: only rebuilds when levels or affordability change. */
@@ -224,10 +233,11 @@ export class Shop {
     this.lastKey = key;
     this.shorts = [];
     this.list.replaceChildren();
+    this.toolsList.replaceChildren();
+    if (this.mode !== 'bay') this.renderTools();
 
     if (this.mode === 'locker') {
       this.tabs.hidden = true;
-      this.renderTools();
       this.renderLocker();
     } else if (this.mode === 'bay') {
       this.renderBay();
@@ -240,17 +250,12 @@ export class Shop {
   }
 
   private sectionUpgrades(section: ShopSection): UpgradeDef[] {
-    if (section === 'tools') {
-      const next = this.nextTool();
-      return [...this.toolUpgrades(), ...(next ? [next] : [])];
-    }
     return UPGRADES.filter((u) => !u.bay && u.section === section && isVisible(u, this.state.levels));
   }
 
-  /** Upgrades for the tool in use: the only tool upgrades the counter sells. */
-  private toolUpgrades(): UpgradeDef[] {
-    const inUse = activeTool(this.state.levels, this.state.tool);
-    return UPGRADES.filter((u) => u.tool === inUse && isVisible(u, this.state.levels));
+  /** A tool's own upgrades. */
+  private toolUpgrades(tool: ToolId): UpgradeDef[] {
+    return UPGRADES.filter((u) => u.tool === tool && isVisible(u, this.state.levels));
   }
 
   /** The first tool not owned yet, if it is on sale (or one step away). */
@@ -370,27 +375,44 @@ export class Shop {
     }
   }
 
-  /** At the tool locker: upgrades for the tool in use, then the next tool to buy. */
+  /**
+   * The tools panel: the tool in use and its upgrades, then the next tool to buy, then the other
+   * tools you own (best first) with theirs. Swapping tools happens at the tool locker.
+   */
   private renderTools() {
     const { levels } = this.state;
     const inUse = activeTool(levels, this.state.tool);
-    this.list.append(this.heading(`${TOOL_NAMES[inUse]} upgrades`));
-    for (const u of this.toolUpgrades()) this.list.append(this.upgradeRow(u));
-    if (TOOL_IDS.filter((t) => ownsTool(t, levels)).length > 1) {
-      this.list.append(Object.assign(document.createElement('div'), { className: 'shop-note', textContent: 'Other tools get their upgrades here while you use them' }));
-    }
+    const others = TOOL_IDS.filter((t) => t !== inUse && ownsTool(t, levels)).reverse();
+    const group = (t: ToolId, using: boolean) => {
+      const head = document.createElement('div');
+      head.className = 'tool-head plate';
+      const name = Object.assign(document.createElement('div'), { className: 'tool-name', textContent: TOOL_NAMES[t] });
+      if (using) name.append(Object.assign(document.createElement('span'), { className: 'tool-tag', textContent: 'In use' }));
+      const summary = Object.assign(document.createElement('div'), {
+        className: 'tool-summary',
+        textContent: toolSummary(t, computeStats(levels, TUNING, t)),
+      });
+      head.append(name, summary);
+      this.toolsList.append(head);
+      for (const u of this.toolUpgrades(t)) this.toolsList.append(this.upgradeRow(u));
+    };
+    group(inUse, true);
     const next = this.nextTool();
     if (next) {
-      this.list.append(this.heading('Next tool'));
-      this.list.append(this.upgradeRow(next));
+      const head = document.createElement('div');
+      head.className = 'tool-head plate';
+      head.append(Object.assign(document.createElement('div'), { className: 'tool-name', textContent: 'Next tool' }));
+      this.toolsList.append(head);
+      this.toolsList.append(this.upgradeRow(next));
     }
-    this.list.append(this.heading('Your tools'));
+    for (const t of others) group(t, false);
   }
 
   /** Every tool owned, with a button to take it out of the locker. */
   private renderLocker() {
     const { levels } = this.state;
     const inUse = activeTool(levels, this.state.tool);
+    this.list.append(this.heading('Your tools'));
     for (const t of TOOL_IDS) {
       if (!ownsTool(t, levels)) continue;
       const row = document.createElement('div');
@@ -417,6 +439,9 @@ export class Shop {
         row.append(btn);
       }
       this.list.append(row);
+    }
+    if (TOOL_IDS.every((t) => t === 'hand' || !ownsTool(t, levels))) {
+      this.list.append(Object.assign(document.createElement('div'), { className: 'shop-note', textContent: 'Buy new tools from the list on the left, here or at the parts counter (Tab)' }));
     }
   }
 

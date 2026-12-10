@@ -560,7 +560,7 @@ function sell(mode: ShopMode) {
   state.cargoGold = 0;
   if (state.tutorial < 2) {
     state.tutorial = 2;
-    hud.toast('Sold. Spend your credits on parts here. Tools are bought at the tool locker, up over the counter');
+    hud.toast('Sold. Spend your credits on parts here. Tools and their upgrades are on the left. Swap tools at the tool locker, up over the counter');
   }
   persist();
 }
@@ -680,7 +680,7 @@ function prompt(atDock: boolean, atLocker: boolean): string {
     return magnetPrompt() || beaconPrompt();
   }
   if (atDock) return 'Press E to sell your hold and buy parts';
-  if (atLocker) return 'Press E to buy, upgrade and swap tools';
+  if (atLocker) return 'Press E to swap tools';
   const near = fleet.nearest(camera.position, BOARD_RANGE);
   const fly = near ? `Press F to fly ${near.name}` : '';
   if (padBerth() >= 0) return fly ? `${fly}. E for the rocket bay` : 'Press E for the rocket bay';
@@ -722,7 +722,7 @@ tuning.add(TUNING, 'baseCargo', 5, 200, 1).onChange(recompute);
 tuning.add(TUNING, 'baseSpeed', 2, 30, 0.5).onChange(recompute);
 tuning.add(TUNING, 'aimAssistDeg', 0, 20, 0.5);
 tuning.add(TUNING, 'handPullSpeed', 2, 40, 1);
-tuning.add(TUNING, 'magnetOrbitSpeed', 0, 10, 0.1);
+tuning.add(TUNING, 'magnetSweep', 0, 3, 0.05);
 tuning.add(TUNING, 'magnetRate', 1, 200, 1).onChange(recompute);
 tuning.add(TUNING, 'magnetDrift', 0, 5, 0.05);
 tuning.add(TUNING, 'magnetSense', 20, 400, 5);
@@ -805,7 +805,6 @@ function frame(timestamp?: number) {
   statsPanel.begin();
   timer.update(timestamp);
   const dt = Math.min(timer.getDelta(), 0.05);
-  state.playTime += dt;
 
   // UI toggles
   if (input.wasPressed('Backquote')) {
@@ -816,6 +815,17 @@ function frame(timestamp?: number) {
   }
   if (input.wasPressed('KeyM')) hud.toast(sfx.toggleMute() ? 'Sound off' : 'Sound on', 'info', 'mute', 0);
   if (input.wasPressed('KeyN')) hud.toast(music.toggle() ? 'Music on' : 'Music off', 'info', 'music', 0);
+
+  // Paused (the title / pause screen is up): the whole simulation stands still. Only the music plays on.
+  if (!overlay.hidden) {
+    sfx.setBeam(false);
+    sfx.setThrust(false);
+    engine.render();
+    input.endFrame();
+    statsPanel.end();
+    return;
+  }
+  state.playTime += dt;
   const inRocket = piloting();
   const atDock = !inRocket && station.isDocked(camera.position);
   const atLocker = !inRocket && !atDock && station.isAtLocker(camera.position);

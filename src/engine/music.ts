@@ -14,10 +14,14 @@ export interface Track {
   title: string;
 }
 
-/** "03-Drifting_Home.mp3" -> "Drifting Home". */
+/** "03-Drifting_Home.mp3" -> "Drifting Home"; "12-Baton - Gleam.mp3" -> "Baton - Gleam". */
 export function titleFromPath(path: string): string {
   const name = path.split('/').pop()!.replace(/\.mp3$/i, '');
-  const title = name.replace(/[-_]+/g, ' ').replace(/^\s*\d+\s*/, '').replace(/\s+/g, ' ').trim();
+  const title = name
+    .replace(/^\s*\d+\s*[-_.]?\s*/, '')
+    .replace(/_+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return title || name;
 }
 

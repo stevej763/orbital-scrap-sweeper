@@ -9,6 +9,8 @@ describe('music', () => {
     expect(titleFromPath('../music/01 Orbit.MP3')).toBe('Orbit');
     expect(titleFromPath('../music/Space Lullaby.mp3')).toBe('Space Lullaby');
     expect(titleFromPath('../music/2049.mp3')).toBe('2049');
+    expect(titleFromPath('../music/12-Baton - Gleam.mp3')).toBe('Baton - Gleam');
+    expect(titleFromPath('../music/40-RetroTune - S.T.A.R.D.U.S.T..mp3')).toBe('RetroTune - S.T.A.R.D.U.S.T.');
   });
 
   it('shuffles every track once and never repeats the last one first', () => {
