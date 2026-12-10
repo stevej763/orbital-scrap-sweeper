@@ -37,6 +37,8 @@ export function loadGame(): { state: GameState; offlineSeconds: number; restarte
     migrateRockets(state, data);
     // Rockets bought before the landing pad existed get the pad they now need.
     if (state.levels.rocket > 0) state.levels.landingPad = 1;
+    // The landing pad now comes with its first rocket.
+    if (state.levels.landingPad > 0 && state.levels.rocket === 0) state.levels.rocket = 1;
     // Saves from before the colony: -1 asks main.ts to work out what has been sold so far.
     if (typeof data.delivered !== 'number') state.delivered = -1;
     if (typeof data.freight !== 'number') state.freight = 0;

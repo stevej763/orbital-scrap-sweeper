@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLANET, PLANET_MODEL_RADIUS, STATION_ORBIT, planetCloud, planetLand } from '../game/world';
+import { PLANET, PLANET_MODEL_RADIUS, PLANET_TILT, STATION_ORBIT, planetLand } from '../game/world';
 
 export interface Engine {
   renderer: THREE.WebGLRenderer;
@@ -97,12 +97,14 @@ function addPlanet(scene: THREE.Scene) {
     for (let j = 0; j < 3; j++) v.add(t.fromBufferAttribute(p, i + j));
     v.divideScalar(3);
     const h = planetLand(v.x, v.y, v.z);
-    c.set(planetCloud(v.x, v.y, v.z) ? '#FFFFFF' : h > 1.5 ? '#C98B3D' : h > 0.95 ? '#E3B45C' : h > 0.75 ? '#F0D58C' : h > 0.35 ? '#3FB2B5' : '#1F8C9C');
+    // Clouds float above the surface (planetView.ts), so the ground shows through between them.
+    const ice = Math.abs(v.y) / PLANET_MODEL_RADIUS + 0.04 * Math.sin(v.x * 0.3 + v.z * 0.2) > 0.92;
+    c.set(ice ? (h > 0.75 ? '#FFFFFF' : '#DDEFF1') : h > 1.75 ? '#C98B3D' : h > 0.95 ? '#E3B45C' : h > 0.75 ? '#F0D58C' : h > 0.35 ? '#3FB2B5' : h > -1.2 ? '#1F8C9C' : '#18798A');
     for (let j = 0; j < 3; j++) c.toArray(col, (i + j) * 3); // one colour per face
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const planet = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }));
-  planet.rotation.set(0.5, 0.9, 0.2);
+  planet.rotation.set(...PLANET_TILT);
 
   const air = new THREE.Mesh(
     new THREE.SphereGeometry(72.5, 96, 64),

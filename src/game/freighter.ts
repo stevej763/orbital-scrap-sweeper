@@ -214,13 +214,8 @@ export class Freighters {
 
   /** The pad spot (on the ground) and the pad's up direction. */
   private groundPoint(s: Ship, out: THREE.Vector3, up: THREE.Vector3) {
-    this.planet.portWorld(s.port, out, up);
-    // Slots step sideways across the pad; legs out, a ship needs about 11 m.
-    if (s.slot) {
-      _d.crossVectors(up, Math.abs(up.y) < 0.9 ? Y : _e.set(1, 0, 0)).normalize();
-      out.addScaledVector(_d, (s.slot % 2 ? 1 : -1) * 11 * Math.ceil(s.slot / 2));
-    }
-    return out;
+    // Each ship has its own pad: the main pad, then the pads either side of it.
+    return this.planet.portWorld(s.port, out, up, s.slot);
   }
 
   /** Where the ship stands on its pad. */

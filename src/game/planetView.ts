@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { COL, flatMat, partsMesh } from '../engine/lowpoly';
 import { box, cylY, hoopY, type Geo } from '../engine/shapes';
-import { BUILDING_COLOURS, LAUNCH_FROM, buildLayout, revealed, type Dir, type Layout } from './planetDev';
+import { PAD_TOP, buildingGeometry, cloudGeometry, peakGeometry, portGeometry } from './colonyParts';
+import { BUILDING_COLOURS, KIND_COUNT, LAUNCH_FROM, buildLayout, frame, revealed, type Building, type Dir, type Layout } from './planetDev';
 import { signTexture } from './station';
-import { PLANET, PLANET_MODEL_RADIUS } from './world';
+import { PLANET, PLANET_MODEL_RADIUS, planetCloud } from './world';
+import { mulberry32 } from './fieldsave';
 
 /**
  * Draws the colony on the planet (planetDev.ts says where and when) and the things round it:
- * buildings, roads and night lights hang off the planet's surface mesh, so they share its tilt and
- * spin. Launch rockets and the run satellites live in the scene (station frame).
+ * spaceports, buildings, streets and highways, night lights, mountains and clouds hang off the
+ * planet's surface mesh, so they share its tilt and spin. Launch rockets and the run satellites
+ * live in the scene (station frame). The models are in colonyParts.ts.
  */
 
 const R = PLANET_MODEL_RADIUS;
@@ -18,6 +21,8 @@ const SCALE = PLANET.radius / R;
 const GROW_TIME = 1.2;
 /** Most buildings that grow at once; any more just appear. */
 const MAX_GROWING = 240;
+/** Cloud layer height above the surface, model units. */
+const CLOUD_UP = 7;
 
 const _up = new THREE.Vector3(0, 1, 0);
 const _n = new THREE.Vector3();
@@ -28,6 +33,8 @@ const _s = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _c = new THREE.Color();
 const _origin = new THREE.Vector3();
+const _bu = new THREE.Vector3();
+const _bv = new THREE.Vector3();
 
 const vec = (d: Dir) => _n.set(d[0], d[1], d[2]);
 
@@ -39,6 +46,20 @@ function standOn(d: Dir, yaw: number, sx: number, sy: number, sz: number, lift =
   _q.multiply(_q2);
   _p.copy(_n).multiplyScalar(R + lift);
   return _m.compose(_p, _q, _s.set(sx, sy, sz));
+}
+
+/**
+ * Matrix for something on the surface at `d`, squared up with planetDev's frame(d, yaw): its x runs
+ * along the street grid's u, its z along -v. Towns and ports use this, so buildings line up with streets.
+ */
+function place(d: Dir, yaw: number, sx: number, sy: number, sz: number, lift = -0.08) {
+  const [u, v] = frame(d, yaw);
+  vec(d);
+  _bu.set(...u);
+  _bv.set(-v[0], -v[1], -v[2]);
+  _m.makeBasis(_bu.multiplyScalar(sx), _n.clone().multiplyScalar(sy), _bv.multiplyScalar(sz));
+  _m.setPosition(_p.copy(_n).multiplyScalar(R + lift));
+  return _m;
 }
 
 interface Launch {
@@ -58,14 +79,26 @@ interface Satellite {
   speed: number;
 }
 
+/** One building shape: its body (tinted per building) and trim, with the buildings that use it in reveal order. */
+interface Kind {
+  body: THREE.InstancedMesh;
+  trim: THREE.InstancedMesh;
+  list: Building[];
+}
+
 export class PlanetView {
   readonly layout: Layout;
   private colony = new THREE.Group();
-  private buildings: THREE.InstancedMesh;
+  private kinds: Kind[] = [];
+  /** For each building (layout order): its shape and its index within that shape. */
+  private slot: { kind: number; i: number }[] = [];
   private roads: THREE.InstancedMesh;
+  private dashes: THREE.InstancedMesh;
+  private dashList: { t: number }[] = [];
   private lights: THREE.Points;
   private lightMat: THREE.ShaderMaterial;
   private ports: THREE.Group[] = [];
+  private clouds = new THREE.Group();
   private pulses: { mesh: THREE.Mesh; t: number }[] = [];
   private monuments = new THREE.Group();
   private sats: Satellite[] = [];
@@ -73,6 +106,11 @@ export class PlanetView {
   private launchT = 10;
   private shownB = -1;
   private growing: { i: number; t: number }[] = [];
+  /** Buildings that get replaced, in the order they come down, and how many are down. */
+  private gone: number[] = [];
+  private shownGone = 0;
+  /** Replaced buildings still standing while their replacement grows; then they go. */
+  private leaving = new Map<number, number>();
   private d = 0;
   private time = 0;
 
@@ -86,24 +124,40 @@ export class PlanetView {
     const L = this.layout;
     planet.add(this.colony);
 
-    // Buildings: unit boxes standing on their base, tinted per instance.
-    const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    this.buildings = new THREE.InstancedMesh(boxGeo, flatMat('#FFFFFF'), L.buildings.length);
-    L.buildings.forEach((b, i) => {
-      this.buildings.setMatrixAt(i, standOn(b.n, b.yaw, b.w, b.h + 0.08, b.d));
-      this.buildings.setColorAt(i, _c.set(BUILDING_COLOURS[b.colour]));
-    });
-    this.buildings.count = 0;
-    this.buildings.frustumCulled = false;
+    // Buildings: one pair of instanced meshes per shape.
+    const bodyMat = flatMat('#FFFFFF', true);
+    const trimMat = flatMat('#FFFFFF', true);
+    for (let k = 0; k < KIND_COUNT; k++) {
+      const geo = buildingGeometry(k);
+      const list = L.buildings.filter((b) => b.kind === k);
+      const n = Math.max(1, list.length);
+      const kind = { body: new THREE.InstancedMesh(geo.body, bodyMat, n), trim: new THREE.InstancedMesh(geo.trim, trimMat, n), list };
+      list.forEach((b, i) => kind.body.setColorAt(i, _c.set(BUILDING_COLOURS[b.colour])));
+      for (const m of [kind.body, kind.trim]) {
+        m.count = 0;
+        m.frustumCulled = false;
+        this.colony.add(m);
+      }
+      this.kinds.push(kind);
+    }
+    const seen = new Array(KIND_COUNT).fill(0);
+    for (const b of L.buildings) this.slot.push({ kind: b.kind, i: seen[b.kind]++ });
+    L.buildings.forEach((_, i) => this.poseBuilding(i, 1));
+    this.gone = L.buildings.map((_, i) => i).filter((i) => L.buildings[i].until < Infinity);
+    this.gone.sort((a, b) => L.buildings[a].until - L.buildings[b].until);
 
-    // Roads: thin dark strips laid along each stretch.
-    const roadGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.roads = new THREE.InstancedMesh(roadGeo, flatMat(COL.dark), L.roads.length);
+    // Roads: dark strips laid along each stretch; highways wider, with a dashed yellow centre line.
+    // Highways are dark tarmac; town streets are pale concrete, so towns read light from orbit.
+    this.roads = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), flatMat('#FFFFFF'), L.roads.length);
+    const wide = L.roads.filter((r) => r.wide);
+    this.dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), flatMat(COL.yellow), Math.max(1, wide.length));
+    this.dashList = wide;
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     const mid = new THREE.Vector3();
     const fwd = new THREE.Vector3();
     const right = new THREE.Vector3();
+    let j = 0;
     L.roads.forEach((r, i) => {
       a.set(...r.a);
       b.set(...r.b);
@@ -113,12 +167,21 @@ export class PlanetView {
       fwd.addScaledVector(mid, -fwd.dot(mid)).normalize();
       right.crossVectors(mid, fwd);
       _m.makeBasis(right, mid, fwd);
-      _m.scale(_s.set(0.6, 0.08, len + 0.1));
-      _m.setPosition(mid.multiplyScalar(R + 0.01));
+      _m.scale(_s.set(r.wide ? 1.0 : 0.62, 0.08, len + (r.wide ? 0.1 : 0.62)));
+      _m.setPosition(_p.copy(mid).multiplyScalar(R + 0.01));
       this.roads.setMatrixAt(i, _m);
+      this.roads.setColorAt(i, _c.set(r.wide ? COL.dark : COL.metal));
+      if (r.wide) {
+        _m.makeBasis(right, mid, fwd);
+        _m.scale(_s.set(0.1, 0.04, len * 0.45));
+        _m.setPosition(_p.copy(mid).multiplyScalar(R + 0.06));
+        this.dashes.setMatrixAt(j++, _m);
+      }
     });
-    this.roads.count = 0;
-    this.roads.frustumCulled = false;
+    for (const m of [this.roads, this.dashes]) {
+      m.count = 0;
+      m.frustumCulled = false;
+    }
 
     // Lights: dots that show faintly by day and brightly on the night side.
     const pos = new Float32Array(L.lights.length * 3);
@@ -155,17 +218,67 @@ export class PlanetView {
     this.lights.geometry.setDrawRange(0, 0);
     this.lights.frustumCulled = false;
 
-    this.colony.add(this.buildings, this.roads, this.lights, this.monuments);
+    this.colony.add(this.roads, this.dashes, this.lights, this.monuments, this.clouds);
 
-    // Spaceports: a pad with hazard tape and a control tower.
-    L.ports.forEach((p) => {
+    // Spaceports: apron, three pads, tower, terminal, fuel farm, hangar and skip yard, with a port number.
+    const portGeo = portGeometry();
+    const portMat = flatMat('#FFFFFF', true);
+    L.ports.forEach((p, k) => {
       const g = new THREE.Group();
-      g.add(partsMesh(portParts()));
-      g.applyMatrix4(standOn(p.n, 0, 1, 1, 1, -0.05));
+      g.add(new THREE.Mesh(portGeo, portMat));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.95), new THREE.MeshBasicMaterial({ map: signTexture(`Port ${k + 1}`, COL.yellow, COL.ink), transparent: true }));
+      sign.position.set(0.1, 2.05, -5.0);
+      g.add(sign, partsMesh([cylY(0.04, 0.04, 0.7, COL.dark, [-0.8, 1.6, -5.05], 4), cylY(0.04, 0.04, 0.7, COL.dark, [1.0, 1.6, -5.05], 4)]));
+      g.applyMatrix4(place(p.n, p.yaw, 1, 1, 1, 0));
       g.visible = false;
       this.colony.add(g);
       this.ports.push(g);
     });
+
+    // Mountains: hills, and snow-capped peaks on the highest ground. Always there.
+    const peaks = L.peaks;
+    const hills = peaks.filter((p) => p.h < 5.5);
+    const tall = peaks.filter((p) => p.h >= 5.5);
+    const rockMat = flatMat('#FFFFFF', true);
+    for (const [list, snow] of [
+      [hills, false],
+      [tall, true],
+    ] as const) {
+      const m = new THREE.InstancedMesh(peakGeometry(snow), rockMat, Math.max(1, list.length));
+      list.forEach((p, i) => m.setMatrixAt(i, standOn(p.n, p.yaw, p.r, p.h, p.r * (0.75 + 0.25 * Math.sin(p.yaw * 7)), -0.4)));
+      m.count = list.length;
+      m.frustumCulled = false;
+      this.colony.add(m);
+    }
+
+    // Clouds: puffs floating over the cloudy patches (which planetDev keeps clear of buildings).
+    this.buildClouds();
+  }
+
+  private buildClouds() {
+    const rand = mulberry32(11);
+    const spots: Dir[] = [];
+    for (let i = 0; i < 40000 && spots.length < 90; i++) {
+      const z = rand() * 2 - 1;
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(1 - z * z);
+      const n: Dir = [r * Math.cos(a), z, r * Math.sin(a)];
+      if (!planetCloud(n[0] * R, n[1] * R, n[2] * R)) continue;
+      if (spots.some((m) => (m[0] - n[0]) ** 2 + (m[1] - n[1]) ** 2 + (m[2] - n[2]) ** 2 < 0.012)) continue;
+      spots.push(n);
+    }
+    const mat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', vertexColors: true, flatShading: true, roughness: 1, transparent: true, opacity: 0.94 });
+    for (let v = 0; v < 3; v++) {
+      const list = spots.filter((_, i) => i % 3 === v);
+      const m = new THREE.InstancedMesh(cloudGeometry(v + 1), mat, Math.max(1, list.length));
+      list.forEach((n, i) => {
+        const s = 0.9 + ((i * 37) % 10) / 14;
+        m.setMatrixAt(i, standOn(n, i * 1.3, s, s * 0.6, s, CLOUD_UP + ((i * 13) % 5) * 0.4));
+      });
+      m.count = list.length;
+      m.frustumCulled = false;
+      this.clouds.add(m);
+    }
   }
 
   /** How developed the colony is. The first call shows it at once; later rises grow in. */
@@ -174,20 +287,45 @@ export class PlanetView {
     this.d = d;
     const L = this.layout;
     const nb = revealed(L.buildings, d);
-    if (this.shownB < 0) {
-      this.buildings.count = nb;
+    const first = this.shownB < 0;
+    if (first) {
+      // Everything shows at full size at once.
     } else if (nb > this.shownB) {
-      for (let i = Math.max(this.shownB, nb - MAX_GROWING); i < nb; i++) this.growing.push({ i, t: 0 });
-      this.buildings.count = nb;
-      for (const g of this.growing) this.poseBuilding(g.i, 0);
+      for (let i = Math.max(this.shownB, nb - MAX_GROWING); i < nb; i++) {
+        this.growing.push({ i, t: 0 });
+        this.poseBuilding(i, 0);
+      }
     } else if (nb < this.shownB) {
       // Only the dev override goes backwards.
-      this.buildings.count = nb;
       this.growing = this.growing.filter((g) => g.i < nb);
+      for (let i = nb; i < this.shownB; i++) this.poseBuilding(i, 1);
     }
     this.shownB = nb;
-    this.buildings.instanceMatrix.needsUpdate = true;
+    // Buildings pulled down for what replaces them: they go once the new one has grown.
+    let ng = 0;
+    while (ng < this.gone.length && L.buildings[this.gone[ng]].until <= d) ng++;
+    if (ng > this.shownGone) {
+      for (let k = this.shownGone; k < ng; k++) {
+        const i = this.gone[k];
+        if (first) this.poseBuilding(i, 1);
+        else this.leaving.set(i, GROW_TIME);
+      }
+    } else if (ng < this.shownGone) {
+      for (let k = ng; k < this.shownGone; k++) {
+        this.leaving.delete(this.gone[k]);
+        this.poseBuilding(this.gone[k], 1);
+      }
+    }
+    this.shownGone = ng;
+    for (const k of this.kinds) {
+      const n = revealed(k.list, d);
+      k.body.count = n;
+      k.trim.count = n;
+      k.body.instanceMatrix.needsUpdate = true;
+      k.trim.instanceMatrix.needsUpdate = true;
+    }
     this.roads.count = revealed(L.roads, d);
+    this.dashes.count = revealed(this.dashList, d);
     this.lights.geometry.setDrawRange(0, revealed(L.lights, d));
     this.ports.forEach((g, k) => (g.visible = d >= L.ports[k].t));
   }
@@ -197,11 +335,17 @@ export class PlanetView {
     return this.ports.filter((g) => g.visible).length;
   }
 
-  /** Where port k's pad is, and its up direction, in the scene (station frame). */
-  portWorld(k: number, outPos: THREE.Vector3, outUp: THREE.Vector3) {
-    const n = this.layout.ports[k].n;
+  /**
+   * Where a pad at port k is, and its up direction, in the scene (station frame). Pad 0 is the main
+   * pad; freighter slots 1 and 2 land on the pads either side.
+   */
+  portWorld(k: number, outPos: THREE.Vector3, outUp: THREE.Vector3, pad = 0) {
+    const p = this.layout.ports[k];
+    const n = p.pads[pad % p.pads.length];
+    // The pads sit on the flat apron, so the outer ones stand a little higher off the curved ground.
+    const off = pad % p.pads.length ? Math.hypot(R + PAD_TOP, 4.4) - R : PAD_TOP;
     this.planet.updateWorldMatrix(true, false);
-    outPos.set(n[0], n[1], n[2]).multiplyScalar(R + 0.35);
+    outPos.set(n[0], n[1], n[2]).multiplyScalar(R + off);
     this.planet.localToWorld(outPos);
     outUp.set(n[0], n[1], n[2]).transformDirection(this.planet.matrixWorld);
     return outPos;
@@ -231,7 +375,7 @@ export class PlanetView {
       new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: COL.beam, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     );
-    mesh.applyMatrix4(standOn(this.layout.ports[k].n, 0, 1, 1, 1, 0.12));
+    mesh.applyMatrix4(standOn(this.layout.ports[k].n, 0, 2.6, 1, 2.6, PAD_TOP + 0.05));
     this.colony.add(mesh);
     this.pulses.push({ mesh, t: 0 });
   }
@@ -259,19 +403,35 @@ export class PlanetView {
     _q.setFromRotationMatrix(this.planet.matrixWorld).invert();
     u.applyQuaternion(_q);
 
+    const dirty = this.growing.length > 0 || this.leaving.size > 0;
     if (this.growing.length) {
       for (const g of this.growing) {
         g.t = Math.min(1, g.t + dt / GROW_TIME);
         this.poseBuilding(g.i, g.t);
       }
       this.growing = this.growing.filter((g) => g.t < 1);
-      this.buildings.instanceMatrix.needsUpdate = true;
     }
+    for (const [i, left] of this.leaving) {
+      if (left - dt > 0) this.leaving.set(i, left - dt);
+      else {
+        this.leaving.delete(i);
+        this.poseBuilding(i, 1);
+      }
+    }
+    if (dirty) {
+      for (const k of this.kinds) {
+        k.body.instanceMatrix.needsUpdate = true;
+        k.trim.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // The clouds drift slowly round the planet's axis.
+    this.clouds.rotation.y = Math.sin(this.time * 0.01) * 0.01;
 
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const p = this.pulses[i];
       p.t += dt / 1.6;
-      p.mesh.scale.setScalar(1 + p.t * 9);
+      p.mesh.scale.setScalar(1 + p.t * 4);
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - p.t;
       if (p.t >= 1) {
         this.colony.remove(p.mesh);
@@ -291,10 +451,20 @@ export class PlanetView {
 
   private poseBuilding(i: number, t: number) {
     const b = this.layout.buildings[i];
+    const { kind, i: j } = this.slot[i];
+    if (b.until <= this.d && !this.leaving.has(i)) {
+      // Pulled down: nothing left on the plot but what replaced it.
+      _m.makeScale(0, 0, 0);
+      this.kinds[kind].body.setMatrixAt(j, _m);
+      this.kinds[kind].trim.setMatrixAt(j, _m);
+      return;
+    }
     // Ease out with a small overshoot.
     const k = t - 1;
     const grow = Math.max(0.02, 1 + 2.2 * k * k * k + 1.2 * k * k);
-    this.buildings.setMatrixAt(i, standOn(b.n, b.yaw, b.w, (b.h + 0.08) * grow, b.d));
+    place(b.n, b.yaw, b.w, (b.h + 0.08) * grow, b.d, -0.08);
+    this.kinds[kind].body.setMatrixAt(j, _m);
+    this.kinds[kind].trim.setMatrixAt(j, _m);
   }
 
   // ---------- rockets to the stars ----------
@@ -373,14 +543,6 @@ export class PlanetView {
     const start = new THREE.Vector3(1, 0, 0).cross(axis).normalize().multiplyScalar(PLANET.airRadius + 22 + k * 6);
     return { obj, axis, start, speed: (Math.PI * 2) / (420 + k * 60) };
   }
-}
-
-/** Pad, tape and tower for a spaceport, in model units (Y up from the surface). */
-function portParts(): Geo[] {
-  const p: Geo[] = [cylY(2.4, 2.6, 0.3, COL.metal, [0, 0.15, 0], 16), cylY(1.9, 1.9, 0.06, COL.dark, [0, 0.32, 0], 16), hoopY(2.2, 0.12, COL.yellow, [0, 0.33, 0], 20)];
-  p.push(box(0.7, 2.4, 0.7, COL.hull, [3.2, 1.2, 0]), box(1.1, 0.5, 1.1, COL.solar, [3.2, 2.5, 0]), box(1.2, 0.1, 1.2, COL.trim, [3.2, 2.8, 0]));
-  p.push(box(0.9, 0.5, 1.4, COL.metal, [-2.9, 0.25, 1.2]), box(0.9, 0.5, 1.4, COL.metal, [-2.9, 0.25, -1.2]));
-  return p;
 }
 
 /** A tall marker for a past run: white obelisk, orange band, yellow cap. */

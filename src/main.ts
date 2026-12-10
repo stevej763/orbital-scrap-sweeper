@@ -502,6 +502,8 @@ function buy(id: UpgradeId, rocketIndex?: number): boolean {
   sfx.buy();
   state.credits -= upgradeCost(def, state.levels[id]);
   state.levels[id]++;
+  // The landing pad comes with its first rocket already built on berth 1.
+  if (id === 'landingPad' && state.levels.rocket === 0) state.levels.rocket = 1;
   const prevTool = stats.tool;
   // A newly bought tool goes straight into your hand.
   if ((TOOL_IDS as string[]).includes(id)) state.tool = id as ToolId;
@@ -513,7 +515,7 @@ function buy(id: UpgradeId, rocketIndex?: number): boolean {
     if (stats.tool === 'beam') hud.toast('Hold the mouse button to pull scrap in');
     if (stats.tool === 'scoop') hud.toast('Each grab also takes the scrap around it');
   }
-  if (id === 'rocket') {
+  if (id === 'rocket' || id === 'landingPad') {
     const [r] = fleet.sync();
     if (r?.index === 0) hud.toast('Your first rocket is on the pad. It flies itself; press F next to it to fly it yourself', 'good');
     else if (r) hud.toast(`${r.name} is ready on berth ${r.index + 1}. Upgrade it on its own tab here`, 'good');
@@ -521,7 +523,7 @@ function buy(id: UpgradeId, rocketIndex?: number): boolean {
   if (id === 'fleetBeacon') hud.toast('Press B out in the rings to place the beacon, then send rockets to it on the fleet board', 'info');
   if (id === 'orbMagnet') hud.toast('Press G out in the rings to put the magnet in orbit', 'info');
   if (id === 'landingPad') {
-    hud.toast('Landing pad built behind the station. Go to it and press E to buy the Salvage Rocket', 'good');
+    hud.toast('Landing pad built behind the station, with your first Salvage Rocket on it', 'good');
   }
   if (id === 'teleporter') {
     hud.toast('Teleporter pad built. Teleports are now on sale here', 'good');

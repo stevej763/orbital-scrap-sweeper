@@ -118,7 +118,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'scoopSpeed', name: 'Scoop Speed', desc: 'Shorter wait between scoops.', kind: 'levelled', baseCost: 800, growth: 1.4, maxLevel: 10, requires: 'scoop', tool: 'scoop', section: 'tools' },
   { id: 'scoopGrip', name: 'Scoop Grip', desc: 'Take more from a Stardust Cluster with each scoop.', kind: 'levelled', baseCost: 1500, growth: 1.45, maxLevel: 8, requires: 'scoop', tool: 'scoop', section: 'tools' },
   // Rockets come in after the scoop: slow and small next to the orbital magnets, which sell where they pull.
-  { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, where a Salvage Rocket can be built.', kind: 'station', baseCost: 120_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'station' },
+  { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, with your first Salvage Rocket on it.', kind: 'station', baseCost: 120_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'station' },
   { id: 'beam', name: 'Tractor Beam', desc: 'TOOL: hold to pull in everything inside a cone.', kind: 'tool', baseCost: 1_200_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'tools' },
   { id: 'beamRange', name: 'Beam Range', desc: 'Longer tractor beam.', kind: 'levelled', baseCost: 9_000, growth: 1.5, maxLevel: 15, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'beamWidth', name: 'Beam Width', desc: 'Wider tractor beam cone.', kind: 'levelled', baseCost: 12_000, growth: 1.55, maxLevel: 15, requires: 'beam', tool: 'beam', section: 'tools' },

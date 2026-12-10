@@ -30,6 +30,13 @@ const LAYOUT = {
   cloudRadius: [4, 8],
   cloudBundles: [30, 80],
   cloudSingles: [100, 400],
+  /** Wreck sites: tight piles of high-value scrap, laid out on top of the usual targets far from the station (RICH). */
+  wreckSites: 250,
+  wreckRadius: [1.2, 2.5],
+  /** Pieces in a wreck site, from the near edge of RICH to its far edge. */
+  wreckPieces: [60, 200],
+  /** Satellite Cores at a wreck's heart: up to this many, more likely further out. */
+  wreckCores: 1,
 };
 
 /**
@@ -45,6 +52,19 @@ export function stardustDensity(p: THREE.Vector3) {
   const k = Math.min(1, Math.max(0, (d - QUIET.inner) / (QUIET.outer - QUIET.inner)));
   return QUIET.floor + (1 - QUIET.floor) * k ** QUIET.power;
 }
+
+/**
+ * Flying out pays: wreck sites (tight, high-value piles) and Satellite Cores lean away from the
+ * station. Measured from the station when the field is laid out: none inside `inner` (m), rising
+ * along a curve to the full rate at `outer`.
+ */
+export const RICH = { inner: 200, outer: 900, power: 1.4 };
+/** How rich the field is at p, 0 (near the station) to 1 (far out). */
+export function richness(p: THREE.Vector3) {
+  const d = p.distanceTo(SHIELD.center);
+  const k = Math.min(1, Math.max(0, (d - RICH.inner) / (RICH.outer - RICH.inner)));
+  return k ** RICH.power;
+}
 const AXIS = PLANET.center;
 const STATION_R = Math.hypot(AXIS.x, AXIS.z);
 const BAND_AREA = RING_BANDS.map(([a, b]) => b * b - a * a);
@@ -54,7 +74,7 @@ const TOTAL_AREA = BAND_AREA.reduce((s, x) => s + x, 0);
 export const scrapOrbitSpeed = (r: number) => STATION_ORBIT.speed * Math.sqrt(STATION_R / Math.max(r, 1));
 
 /** Bump whenever the layout changes: a saved field only replays onto the layout it came from. */
-const FIELD_VERSION = 8;
+const FIELD_VERSION = 9;
 
 /**
  * Stardust Clusters (called bundles in the code, since "cluster" means a group of pieces here):
@@ -128,6 +148,10 @@ const MIX_DUST = 0.6;
 /** Type weights in a mixed cluster (and in event scrap). */
 const MIX_WEIGHT: number[] = ITEM_IDS.map((_, k) => (k === CORE ? 0 : k === DUST ? (MIXED_TARGET * MIX_DUST) / (1 - MIX_DUST) : target(k)));
 const MIX_TOTAL = MIX_WEIGHT.reduce((s, w) => s + w, 0);
+/** Type weights in a wreck site: top-heavy, with a few cans for wreckage (cores are added at the heart). */
+const WRECK_WEIGHT: Partial<Record<ItemId, number>> = { can: 20, gear: 30, shard: 30, tank: 20, dish: 4 };
+const WRECK_TYPES = Object.keys(WRECK_WEIGHT).map((id) => ITEM_IDS.indexOf(id as ItemId));
+const WRECK_TOTAL = Object.values(WRECK_WEIGHT).reduce((s, w) => s + w, 0);
 /** Pieces (not Stardust) the layout lays out: mixed clusters, blob flecks, and Stardust Clusters with their clouds. */
 const MEAN_LOAD = BUNDLE.load[0] + (BUNDLE.load[1] - BUNDLE.load[0]) / 3;
 const BUNDLES_EST = target(DUST) / MEAN_LOAD;
@@ -135,7 +159,8 @@ const CLOUDS_EST = BUNDLES_EST / ((LAYOUT.cloudBundles[0] + LAYOUT.cloudBundles[
 const PIECE_EST =
   MIXED_TARGET / (1 - MIX_DUST) + LAYOUT.blobSingles / (1 - LAYOUT.blobNuts) + BUNDLES_EST + CLOUDS_EST * LAYOUT.cloudSingles[1] + 200;
 /** Room for the layout's overshoot (up to a blob, plus capped mixed types), the starter clusters and every event. */
-export const CAP = Math.ceil(PIECE_EST * 1.08) + LAYOUT.blobCount[1] + 4000 + MAX_EVENTS * 600;
+export const CAP =
+  Math.ceil(PIECE_EST * 1.08) + LAYOUT.blobCount[1] + 4000 + MAX_EVENTS * 600 + LAYOUT.wreckSites * (LAYOUT.wreckPieces[1] + LAYOUT.wreckCores);
 
 const TAU = Math.PI * 2;
 /** A fixed pseudo-random number in [0, 1) for piece i: looks (spin, tint) are worked out, not stored. */
@@ -487,6 +512,35 @@ export class DebrisField {
     return added;
   }
 
+  /** A wreck site: a tight pile of high-value scrap, bigger and likelier to hold cores further out (RICH). */
+  private spawnWreck(center: THREE.Vector3, speed: number) {
+    const rich = richness(center);
+    const c = this.beginCluster(center, speed);
+    const radius = between(LAYOUT.wreckRadius);
+    const [lo, hi] = LAYOUT.wreckPieces;
+    const n = Math.round(lo + (hi - lo) * rich * (0.75 + rand() * 0.25));
+    for (let k = 0; k < n; k++) {
+      let r = rand() * WRECK_TOTAL;
+      let t = WRECK_TYPES[0];
+      for (const w of WRECK_TYPES) {
+        t = w;
+        r -= WRECK_WEIGHT[ITEM_IDS[w]]!;
+        if (r <= 0) break;
+      }
+      this.addPiece(c, t, gauss() * radius, gauss() * radius * 0.8, gauss() * radius);
+    }
+    for (let k = 0; k < LAYOUT.wreckCores; k++) {
+      if (rand() < rich * 0.6) this.addPiece(c, CORE, gauss() * radius * 0.3, gauss() * radius * 0.3, gauss() * radius * 0.3);
+    }
+  }
+
+  /** A centre far from the station: like randomFieldPoint, but weighted by richness (RICH). */
+  private richFieldPoint(): THREE.Vector3 {
+    let p = this.randomFieldPoint();
+    for (let k = 0; k < 200 && rand() >= richness(p); k++) p = this.randomFieldPoint();
+    return p;
+  }
+
   /** A cluster centre somewhere in the rings, spread evenly by area. */
   private randomFieldPoint(): THREE.Vector3 {
     let pick = rand() * TOTAL_AREA;
@@ -541,6 +595,11 @@ export class DebrisField {
       const p = this.randomFieldPoint();
       this.spawnCluster(p, between(LAYOUT.clusterRadius), Math.floor(between(LAYOUT.clusterCount)), this.orbitSpeed(p));
     }
+    // ...then wreck sites far out, on top of the targets, so flying out pays...
+    for (let k = 0; k < LAYOUT.wreckSites; k++) {
+      const p = this.richFieldPoint();
+      this.spawnWreck(p, this.orbitSpeed(p));
+    }
     // ...then dense dust blobs (single flecks with some Stardust Clusters in them)...
     guard = 0;
     let singles = 0;
@@ -555,8 +614,9 @@ export class DebrisField {
       const p = this.stardustFieldPoint();
       this.spawnBundleCloud(p, between(LAYOUT.cloudRadius), this.orbitSpeed(p));
     }
+    // Lone cores: half anywhere, half leaning far out.
     for (let k = 0; k < target(CORE); k++) {
-      const p = this.randomFieldPoint();
+      const p = rand() < 0.5 ? this.randomFieldPoint() : this.richFieldPoint();
       const c = this.beginCluster(p, this.orbitSpeed(p));
       this.addPiece(c, CORE, 0, 0, 0);
     }

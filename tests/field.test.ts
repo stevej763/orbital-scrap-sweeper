@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BUNDLE, CAP, DebrisField, FLOAT, QUIET, bundleRadius, scrapOrbitSpeed } from '../src/game/debris';
+import { BUNDLE, CAP, DebrisField, FLOAT, QUIET, RICH, bundleRadius, scrapOrbitSpeed } from '../src/game/debris';
 import { magnetOmega } from '../src/game/magnets';
 import { STATION_ORBIT } from '../src/game/world';
 import { TUNING } from '../src/game/economy';
@@ -54,8 +54,10 @@ describe('the big field', () => {
   it('is nearly all Stardust, with only a few hundred Satellite Cores', () => {
     const f = makeField(55);
     expect(f.remainingOf('dust') / f.total).toBeGreaterThan(0.85);
-    expect(f.remainingOf('core')).toBe(ITEMS.core.target);
-    expect(f.remainingOf('dish')).toBeLessThan(ITEMS.dish.target * 1.3);
+    // Wreck sites far out add cores and dishes on top of the targets, but they stay rare.
+    expect(f.remainingOf('core')).toBeGreaterThan(ITEMS.core.target);
+    expect(f.remainingOf('core')).toBeLessThan(ITEMS.core.target * 2);
+    expect(f.remainingOf('dish')).toBeLessThan(ITEMS.dish.target * 4);
     for (const id of ITEM_IDS) expect(f.remainingOf(id)).toBeGreaterThanOrEqual(ITEMS[id].target);
   });
 
@@ -449,5 +451,32 @@ describe('the quiet zone round the station', () => {
     }
     expect(far).toBeGreaterThan(500);
     expect(near).toBeLessThan(far * 0.1);
+  });
+});
+
+describe('wreck sites far out', () => {
+  it('make the far side of the planet richer in scrap, with much bigger piles', () => {
+    const f = makeField(21);
+    const p = new THREE.Vector3();
+    const ang = Math.atan2(-PLANET.center.z, -PLANET.center.x) + Math.PI;
+    const R = Math.hypot(PLANET.center.x, PLANET.center.z);
+    const farAt = new THREE.Vector3(PLANET.center.x + Math.cos(ang) * R, 0, PLANET.center.z + Math.sin(ang) * R);
+    const dust = ITEM_IDS.indexOf('dust');
+    let nearV = 0;
+    let farV = 0;
+    const pile = new Map<number, number>();
+    for (let i = 0; i < f.count; i++) {
+      if (f.type[i] === dust) continue;
+      f.getPos(i, p);
+      const v = ITEMS[ITEM_IDS[f.type[i]]].value;
+      if (p.distanceTo(SHIELD.center) < RICH.inner) nearV += v;
+      else if (p.distanceTo(farAt) < RICH.inner) {
+        farV += v;
+        pile.set(f.cluster[i], (pile.get(f.cluster[i]) ?? 0) + v);
+      }
+    }
+    expect(farV).toBeGreaterThan(nearV * 2);
+    // The best piles out there are worth several times an ordinary pile (about 1.5k at best).
+    expect(Math.max(...pile.values())).toBeGreaterThan(5000);
   });
 });

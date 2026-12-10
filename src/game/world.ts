@@ -14,17 +14,20 @@ export const PLANET = {
 /** The planet mesh is built at this radius, then scaled up to PLANET.radius. */
 export const PLANET_MODEL_RADIUS = 70;
 
+/** The planet model's tilt (Euler XYZ, radians). renderer.ts turns the mesh by it; planetDev.ts uses it to face the home port at the station. */
+export const PLANET_TILT: [number, number, number] = [-0.2, -2.54, 0.2];
+
 /**
  * Height of the planet's surface pattern at a point on the model (radius 70, before its tilt):
- * above 0.75 is land (0.35–0.75 shallows), above 1.5 high ground. Shared by the mesh colours and the colony layout.
+ * above 0.75 is land (0.35–0.75 shallows), above 1.5 high ground and above 2.2 mountains.
+ * A few broad continents (the slow terms) with ragged coasts and islands (the old quick terms).
+ * Shared by the mesh colours and the colony layout.
  */
 export function planetLand(x: number, y: number, z: number) {
-  return (
-    Math.sin(x * 0.16 + 1.3 * Math.sin(z * 0.11)) +
-    Math.sin(z * 0.19 + y * 0.13 + 2) +
-    0.7 * Math.sin(x * 0.37 + z * 0.31) +
-    0.4 * Math.sin(z * 0.7 - x * 0.5)
-  );
+  const continents = Math.sin(x * 0.045 + 0.8 * Math.sin(z * 0.05 + 1)) + Math.sin(z * 0.052 + y * 0.04 + 0.5) + 0.8 * Math.sin(y * 0.06 - x * 0.03 + 2);
+  const detail =
+    Math.sin(x * 0.16 + 1.3 * Math.sin(z * 0.11)) + Math.sin(z * 0.19 + y * 0.13 + 2) + 0.7 * Math.sin(x * 0.37 + z * 0.31) + 0.4 * Math.sin(z * 0.7 - x * 0.5);
+  return 0.9 * continents + 0.5 * detail + 0.45;
 }
 
 /** Whether the model has a cloud over this point. */
