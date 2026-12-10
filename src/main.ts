@@ -62,6 +62,9 @@ import { Receipt } from './ui/receipt';
 import { CollectionLog } from './ui/log';
 import { fmt } from './ui/format';
 import { insideShield } from './game/world';
+import { PlanetView } from './game/planetView';
+import { Freighters } from './game/freighter';
+import { STAGES, development, stageOf } from './game/planetDev';
 
 // ---------- setup ----------
 const engine = createEngine(document.getElementById('app')!);
@@ -91,6 +94,25 @@ const field = new DebrisField(scene);
 if (!state.field || !field.restore(state.field)) {
   field.populate(newSeed());
   state.completed = false;
+}
+// The colony on the planet, built from the scrap the freighters take down.
+const planetView = new PlanetView(engine.planetMesh, scene, engine.sun, renderer.getPixelRatio());
+planetView.setRuns(state.decommissions);
+const freighters = new Freighters(scene, planetView, () => state.freight);
+freighters.onDelivered = (units, port) => {
+  state.freight = Math.max(0, state.freight - units);
+  state.delivered += units;
+  planetView.pulse(port);
+};
+/** Dev builds: ?planet=0.6 shows the colony at that development. */
+const planetOverride = import.meta.env.DEV ? parseFloat(new URLSearchParams(location.search).get('planet') ?? '') : NaN;
+const planetDev = () => (Number.isFinite(planetOverride) ? Math.min(1, Math.max(0, planetOverride)) : development(state.delivered, field.total));
+let planetStage = -1;
+// Dev builds: a handle for poking at the scene from the console (and for screenshots).
+if (import.meta.env.DEV) (window as any).__dev = { camera, state, planetView, freighters, station };
+/** Sold scrap goes onto the pile at the freight port, for the colony freighters. */
+function shipFreight(units: number) {
+  if (units > 0) state.freight += units;
 }
 const particles = new Particles(scene);
 const viewmodel = new Viewmodel(camera);
@@ -141,6 +163,7 @@ const magnets = new Magnets(scene, field, state, {
     state.totalEarned += v;
     state.totalCollected += n;
     magnetEarned += v;
+    shipFreight(n);
     logCollect(type, gold, n);
   },
 });
@@ -201,6 +224,7 @@ function sellRocket(r: Rocket) {
   state.credits += value;
   state.totalEarned += value;
   rc.haul += value;
+  shipFreight(count);
   if (r.boarded) {
     sfx.buy();
     const bonus = compactBonus(rc.cargo, r.stats.compactLevel);
@@ -300,6 +324,24 @@ if (loaded && loaded.offlineSeconds > 60) {
   magnetEarned = 0;
   const got = magnets.fillOffline(loaded.offlineSeconds, stats);
   if (got > 0) hud.toast(`Magnets pulled in ${fmt(got)} pieces while you were away: ${fmt(magnetEarned)}`, 'good');
+}
+
+// Saves from before the colony: count what has been sold so far as delivered (all but what's still in a hold).
+if (state.delivered < 0) {
+  const held = cargoCount(state.cargo) + state.rockets.reduce((n, r) => n + cargoCount(r.cargo), 0);
+  state.delivered = Math.max(0, field.total - field.remaining - held);
+}
+
+/** Grow the colony to match what has been delivered, and run the freighters. */
+function updateColony(dt: number) {
+  const d = planetDev();
+  planetView.setDevelopment(d);
+  planetView.update(dt);
+  freighters.update(dt, d);
+  // A toast when the colony reaches a new stage (not for where it already was on load).
+  const stage = stageOf(d);
+  if (planetStage >= 0 && stage > planetStage && STAGES[stage].say) hud.toast(STAGES[stage].say, 'good');
+  planetStage = stage;
 }
 
 /** Save everything, including which scrap is gone. */
@@ -558,6 +600,7 @@ function sell(mode: ShopMode) {
   hud.creditsHold = value;
   receipt.print(sold, state.cargoGold, stats.valueMult, licenceMult(state.licences), value, () => (hud.creditsHold = 0));
   station.sale.feed(sold, state.cargoGold);
+  shipFreight(cargoCount(sold));
   for (const id of ITEM_IDS) state.cargo[id] = 0;
   state.cargoGold = 0;
   if (state.tutorial < 2) {
@@ -723,6 +766,7 @@ tuning.add(TUNING, 'baseReach', 1, 10, 0.1).onChange(recompute);
 tuning.add(TUNING, 'baseCargo', 5, 200, 1).onChange(recompute);
 tuning.add(TUNING, 'baseSpeed', 2, 30, 0.5).onChange(recompute);
 tuning.add(TUNING, 'aimAssistDeg', 0, 20, 0.5);
+tuning.add(TUNING, 'clawAimAssistMult', 1, 3, 0.1);
 tuning.add(TUNING, 'handPullSpeed', 2, 40, 1);
 tuning.add(TUNING, 'magnetSweep', 0, 3, 0.05);
 tuning.add(TUNING, 'magnetRate', 1, 200, 1).onChange(recompute);
@@ -874,6 +918,7 @@ function frame(timestamp?: number) {
   magnets.update(dt, stats);
   field.update(dt, camera, renderer.getDrawingBufferSize(_buf).y);
   engine.setOrbitTime(field.time);
+  updateColony(dt);
   events.update(dt, playing, camera.position);
   particles.update(dt);
   viewmodel.update(

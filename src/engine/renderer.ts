@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLANET, STATION_ORBIT } from '../game/world';
+import { PLANET, PLANET_MODEL_RADIUS, STATION_ORBIT, planetCloud, planetLand } from '../game/world';
 
 export interface Engine {
   renderer: THREE.WebGLRenderer;
@@ -8,6 +8,9 @@ export interface Engine {
   render(): void;
   /** Turn the planet, sun and stars for the station's orbit, `time` seconds in. */
   setOrbitTime(time: number): void;
+  /** The planet's surface mesh (model radius 70, tilted and turning). Colony parts hang off it. */
+  planetMesh: THREE.Mesh;
+  sun: THREE.DirectionalLight;
 }
 
 export function createEngine(container: HTMLElement): Engine {
@@ -30,7 +33,7 @@ export function createEngine(container: HTMLElement): Engine {
 
   addSky(scene);
   const stars = addStarfield(scene);
-  const planet = addPlanet(scene);
+  const { spin: planet, mesh: planetMesh } = addPlanet(scene);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -48,7 +51,7 @@ export function createEngine(container: HTMLElement): Engine {
     sun.position.copy(sunHome).applyAxisAngle(up, a);
   };
 
-  return { renderer, scene, camera, render: () => renderer.render(scene, camera), setOrbitTime };
+  return { renderer, scene, camera, render: () => renderer.render(scene, camera), setOrbitTime, planetMesh, sun };
 }
 
 function addSky(scene: THREE.Scene) {
@@ -83,24 +86,18 @@ function addStarfield(scene: THREE.Scene) {
 }
 
 function addPlanet(scene: THREE.Scene) {
-  const geo = new THREE.IcosahedronGeometry(70, 64);
+  const geo = new THREE.IcosahedronGeometry(PLANET_MODEL_RADIUS, 64);
   const p = geo.attributes.position;
   const col = new Float32Array(p.count * 3);
   const c = new THREE.Color();
   const v = new THREE.Vector3();
   const t = new THREE.Vector3();
-  const land = (q: THREE.Vector3) =>
-    Math.sin(q.x * 0.16 + 1.3 * Math.sin(q.z * 0.11)) +
-    Math.sin(q.z * 0.19 + q.y * 0.13 + 2) +
-    0.7 * Math.sin(q.x * 0.37 + q.z * 0.31) +
-    0.4 * Math.sin(q.z * 0.7 - q.x * 0.5);
   for (let i = 0; i < p.count; i += 3) {
     v.set(0, 0, 0);
     for (let j = 0; j < 3; j++) v.add(t.fromBufferAttribute(p, i + j));
     v.divideScalar(3);
-    const h = land(v);
-    const cloud = Math.sin(v.x * 0.22 + 9 + Math.sin(v.z * 0.2)) * Math.sin(v.z * 0.33 + v.x * 0.12);
-    c.set(cloud > 0.72 ? '#FFFFFF' : h > 1.5 ? '#C98B3D' : h > 0.95 ? '#E3B45C' : h > 0.75 ? '#F0D58C' : h > 0.35 ? '#3FB2B5' : '#1F8C9C');
+    const h = planetLand(v.x, v.y, v.z);
+    c.set(planetCloud(v.x, v.y, v.z) ? '#FFFFFF' : h > 1.5 ? '#C98B3D' : h > 0.95 ? '#E3B45C' : h > 0.75 ? '#F0D58C' : h > 0.35 ? '#3FB2B5' : '#1F8C9C');
     for (let j = 0; j < 3; j++) c.toArray(col, (i + j) * 3); // one colour per face
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -123,8 +120,8 @@ function addPlanet(scene: THREE.Scene) {
   const g = new THREE.Group();
   g.add(spin, air);
   // Built at radius 70; scaled to the planet the scrap rings orbit.
-  g.scale.setScalar(PLANET.radius / 70);
+  g.scale.setScalar(PLANET.radius / PLANET_MODEL_RADIUS);
   g.position.copy(PLANET.center);
   scene.add(g);
-  return spin;
+  return { spin, mesh: planet };
 }

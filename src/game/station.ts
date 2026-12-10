@@ -38,6 +38,8 @@ export const STATION = {
   landingPad: new THREE.Vector3(0, -1.4, -18),
   /** Where the first rocket sits on the landing pad, nose pointing away from the station (-z). */
   rocketPark: new THREE.Vector3(0, -0.1, -18),
+  /** The freight port's docking collar under the counter, where the colony freighter docks from below. */
+  freight: new THREE.Vector3(...P.FREIGHT_COLLAR),
 };
 
 /** Where rocket k sits on its berth: the first on the main pad, the rest on decks round it. */
@@ -143,7 +145,7 @@ export class Station {
   shieldTarget = SHIELD.minRadius;
 
   constructor(scene: THREE.Scene) {
-    this.group.add(partsMesh([...P.hub(), ...P.counter(), ...P.dockArm()]));
+    this.group.add(partsMesh([...P.hub(), ...P.counter(), ...P.dockArm(), ...P.freightPort()]));
     this.clerk.position.set(0, -1.1, 2.62);
     this.group.add(this.clerk);
 
@@ -203,6 +205,8 @@ export class Station {
     };
 
     solid(-1.85, -1.8, 0, 1.85, 1.55, 2.95); // counter booth
+    solid(-0.3, -4.9, 2.55, 0.3, -2.3, 3.15); // freight chute
+    solid(-0.95, -5.5, 2.05, 3.3, -4.85, 3.95); // freight collar and deck
 
     put('lamps', p.lamps, [0, 0, 0], () => this.buildLamps(p.lamps));
     if (p.bottles) put('bottles', p.bottles, [0, 0, 0], () => partsMesh(P.bottles(p.bottles)));

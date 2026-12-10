@@ -92,7 +92,7 @@ export class Tools {
     this.beamOn = false;
 
     if (active && stats.tool !== 'beam') {
-      this.target = this.field.findTarget(cam.position, _dir, stats.reach, (TUNING.aimAssistDeg * Math.PI) / 180);
+      this.target = this.field.findTarget(cam.position, _dir, stats.reach, stats.aimAssist);
       if (input.mouseClicked) this.clickBuffer = 0.15;
       this.clickBuffer -= dt;
       if (this.clickBuffer > 0 && this.cooldown <= 0) {

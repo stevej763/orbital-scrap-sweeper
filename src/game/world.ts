@@ -11,6 +11,30 @@ export const PLANET = {
   airRadius: 186,
 };
 
+/** The planet mesh is built at this radius, then scaled up to PLANET.radius. */
+export const PLANET_MODEL_RADIUS = 70;
+
+/**
+ * Height of the planet's surface pattern at a point on the model (radius 70, before its tilt):
+ * above 0.75 is land (0.35–0.75 shallows), above 1.5 high ground. Shared by the mesh colours and the colony layout.
+ */
+export function planetLand(x: number, y: number, z: number) {
+  return (
+    Math.sin(x * 0.16 + 1.3 * Math.sin(z * 0.11)) +
+    Math.sin(z * 0.19 + y * 0.13 + 2) +
+    0.7 * Math.sin(x * 0.37 + z * 0.31) +
+    0.4 * Math.sin(z * 0.7 - x * 0.5)
+  );
+}
+
+/** Whether the model has a cloud over this point. */
+export function planetCloud(x: number, _y: number, z: number) {
+  return Math.sin(x * 0.22 + 9 + Math.sin(z * 0.2)) * Math.sin(z * 0.33 + x * 0.12) > 0.72;
+}
+
+/** Land you can build on: not sea, not under a cloud. */
+export const LAND_MIN = 0.75;
+
 /**
  * The station orbits with the scrap in its ring, like any real orbit: scrap beside it hardly
  * moves, the inner rings slowly overtake it and the outer rings slowly fall behind (Kepler).

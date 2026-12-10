@@ -113,6 +113,33 @@ export function dockArm(): Geo[] {
   return p;
 }
 
+/** Where the freight port's docking collar is, under the counter (station space). */
+export const FREIGHT_COLLAR: [number, number, number] = [0, -5.3, 3];
+
+/**
+ * Freight port: a chute from the bottom of the counter's intake (the end of the sale belt) down to a
+ * docking collar, with a deck beside it where the sold scrap waits in crates for the colony freighter.
+ */
+export function freightPort(): Geo[] {
+  const [cx, cy, cz] = FREIGHT_COLLAR;
+  return [
+    // chute: a square duct with orange bands
+    box(0.5, 2.6, 0.5, COL.metal, [0, -3.6, 2.85]),
+    ...[-2.7, -3.6, -4.5].map((y) => box(0.58, 0.12, 0.58, COL.trim, [0, y, 2.85])),
+    // collar: hazard ring facing down, on a flange
+    cylY(0.75, 0.75, 0.3, COL.dark, [cx, cy + 0.25, cz], 12),
+    hoopY(0.85, 0.13, COL.yellow, [cx, cy, cz], 16),
+    ...[0, 1, 2, 3].map((k) => box(0.22, 0.3, 0.22, COL.ink, [cx + Math.cos(k * 1.571 + 0.785) * 0.85, cy - 0.05, cz + Math.sin(k * 1.571 + 0.785) * 0.85])),
+    // the waiting deck, to starboard of the collar
+    box(2.2, 0.14, 1.8, COL.metal, [2.15, cy + 0.3, cz]),
+    box(2.2, 0.06, 0.08, COL.yellow, [2.15, cy + 0.4, cz + 0.88]),
+    box(2.2, 0.06, 0.08, COL.yellow, [2.15, cy + 0.4, cz - 0.88]),
+    rod([1.1, cy + 0.3, cz], [0.3, cy + 0.35, cz], 0.07, COL.dark),
+    rod([3.1, cy + 0.3, cz - 0.7], [1.5, -1.9, 2.0], 0.06, COL.dark),
+    rod([3.1, cy + 0.3, cz + 0.7], [1.5, -1.9, 2.9], 0.06, COL.dark),
+  ];
+}
+
 /** Clamps and guide blocks round the dock ring (ring centre at the origin). */
 export function dockClamps(r: number): Geo[] {
   return times(4, (i) => {

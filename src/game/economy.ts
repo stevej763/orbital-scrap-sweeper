@@ -192,6 +192,8 @@ export const TUNING = {
   baseCargo: 25,
   baseSpeed: 7,
   aimAssistDeg: 6,
+  /** The claw's aim-assist cone is this much wider than the other tools'. */
+  clawAimAssistMult: 1.5,
   handPullSpeed: 14,
   /** Orbital magnets' offline work runs at this fraction of their rate. */
   offlineEfficiency: 0.5,
@@ -240,6 +242,8 @@ export interface Stats {
   tool: ToolId;
   grabCooldown: number;
   reach: number;
+  /** Half-angle (radians) of the aim-assist cone that picks the grab target. */
+  aimAssist: number;
   scoopRadius: number;
   /** Stardust taken from the Stardust Cluster a grab is aimed at (the scoop leaves others round it alone). The beam drains by rate. */
   bundleTake: number;
@@ -353,15 +357,17 @@ export function activeTool(levels: Levels, picked?: ToolId | null): ToolId {
  * tool at level 0 is a little better than the one before it fully upgraded. (The beam doesn't grab.)
  */
 function grabStats(tool: ToolId, l: Levels, t: Tuning) {
+  const assist = (t.aimAssistDeg * Math.PI) / 180;
   switch (tool) {
     case 'hand':
-      return { cooldown: t.baseGrabCooldown * 0.9 ** l.quickHands, reach: t.baseReach + 0.3 * l.longArm, scoop: 0, take: 1 + l.handGrip };
+      return { cooldown: t.baseGrabCooldown * 0.9 ** l.quickHands, reach: t.baseReach + 0.3 * l.longArm, assist, scoop: 0, take: 1 + l.handGrip };
+    // The claw is held the longest (the scoop is a long way off), so it gets a wider target area.
     case 'claw':
-      return { cooldown: 0.16 * 0.9 ** l.clawSpeed, reach: 6 + 0.6 * l.clawReach, scoop: 0, take: 5 + 2 * l.clawGrip };
+      return { cooldown: 0.16 * 0.9 ** l.clawSpeed, reach: 6 + 0.6 * l.clawReach, assist: assist * t.clawAimAssistMult, scoop: 0, take: 5 + 2 * l.clawGrip };
     case 'scoop':
-      return { cooldown: 0.2 * 0.92 ** l.scoopSpeed, reach: 12, scoop: 0.8 + 0.12 * l.scoopWidth, take: 15 + 5 * l.scoopGrip };
+      return { cooldown: 0.2 * 0.92 ** l.scoopSpeed, reach: 12, assist, scoop: 0.8 + 0.12 * l.scoopWidth, take: 15 + 5 * l.scoopGrip };
     default:
-      return { cooldown: 0.2, reach: 12, scoop: 0, take: 0 };
+      return { cooldown: 0.2, reach: 12, assist, scoop: 0, take: 0 };
   }
 }
 
@@ -374,6 +380,7 @@ export function computeStats(levels: Levels, t: Tuning = TUNING, picked?: ToolId
     tool,
     grabCooldown: Math.max(0.06, grab.cooldown),
     reach: grab.reach,
+    aimAssist: grab.assist,
     scoopRadius: grab.scoop,
     bundleTake: grab.take,
     beamRange: 9 + 2.5 * levels.beamRange,

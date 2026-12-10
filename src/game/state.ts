@@ -31,6 +31,10 @@ export interface GameState {
   beacons: (PlacedMagnet | null)[];
   /** The tool picked at the dock. null (or not owned): the best tool owned. */
   tool: ToolId | null;
+  /** Units sold but not yet landed on the planet by a freighter (waiting at the port, or in the air). */
+  freight: number;
+  /** Units the freighters have landed on the planet this run: drives the colony's growth. */
+  delivered: number;
 }
 
 /** What a rocket's autopilot is doing. */
@@ -94,6 +98,8 @@ export function newState(carry?: Carry): GameState {
     beacons: [],
     tool: null,
     consumables: emptyConsumables(),
+    freight: 0,
+    delivered: 0,
   };
 }
 
