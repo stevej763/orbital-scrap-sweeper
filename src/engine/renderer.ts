@@ -54,6 +54,19 @@ export function createEngine(container: HTMLElement): Engine {
   return { renderer, scene, camera, render: () => renderer.render(scene, camera), setOrbitTime, planetMesh, sun };
 }
 
+/**
+ * Keep a backdrop centred on the camera, so it never comes nearer or goes past the far plane
+ * (4000) however far out you fly: the sky was centred on the station, and from ~500 m out its far
+ * side was clipped, leaving a black disc. Three builds the model-view matrix after onBeforeRender.
+ */
+function followCamera(obj: THREE.Object3D) {
+  obj.frustumCulled = false;
+  obj.onBeforeRender = (_r, _s, camera) => {
+    camera.getWorldPosition(obj.position);
+    obj.updateMatrixWorld();
+  };
+}
+
 function addSky(scene: THREE.Scene) {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(3500, 32, 24),
@@ -66,6 +79,7 @@ function addSky(scene: THREE.Scene) {
     }),
   );
   sky.renderOrder = -2; // stars are -1
+  followCamera(sky);
   scene.add(sky);
 }
 
@@ -81,6 +95,7 @@ function addStarfield(scene: THREE.Scene) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#FFFFFF', size: 1.6, sizeAttenuation: false, depthWrite: false }));
   stars.renderOrder = -1;
+  followCamera(stars);
   scene.add(stars);
   return stars;
 }
