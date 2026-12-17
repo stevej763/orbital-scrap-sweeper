@@ -59,6 +59,8 @@ const DEAD = 0.28;
  */
 export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
   document.body.classList.add('touch');
+  // Android can lock to landscape (once fullscreen or installed); iOS Safari ignores this, so CSS asks instead.
+  (screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
   const root = document.createElement('div');
   root.id = 'touch';
   root.innerHTML = `

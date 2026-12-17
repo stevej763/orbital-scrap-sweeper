@@ -18,6 +18,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sky); color: var(--ink);
   font-family: 'Overpass', system-ui, sans-serif; font-weight: 600; font-size: 15px; user-select: none; }
+#app { position: fixed; inset: 0; overflow: hidden; }
 #app canvas { display: block; }
 .num { font-weight: 900; font-variant-numeric: tabular-nums; }
 
@@ -303,3 +304,12 @@ body.touch #receipt { bottom: 10px; width: 190px; }
 body.touch #shop, body.touch #log, body.touch #tools-panel, body.touch #overlay, body.touch #complete { zoom: 0.58; }
 body.touch #overlay { overflow-y: auto; justify-content: flex-start; padding: 20px 0; gap: 14px; }
 body.touch #shop { width: min(608px, 62vw / 0.58); }
+
+/* Held upright: ask for landscape (iOS Safari can't lock the orientation). */
+#rotate { display: none; }
+@media (orientation: portrait) {
+  body.touch #rotate { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 22px; background: var(--sky); color: #fff; font-weight: 800; font-size: 20px; text-align: center; padding: 24px; }
+  body.touch #rotate i { font-style: normal; font-size: 64px; display: block; animation: tilt 2s ease-in-out infinite; }
+}
+@keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

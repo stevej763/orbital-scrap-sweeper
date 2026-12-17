@@ -35,11 +35,23 @@ export function createEngine(container: HTMLElement): Engine {
   const stars = addStarfield(scene);
   const { spin: planet, mesh: planetMesh } = addPlanet(scene);
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  // iOS reports a stale window size for a moment after the phone turns, so measure again a few times.
+  const fit = () => {
+    const vv = window.visualViewport;
+    const w = Math.round(vv?.width || document.documentElement.clientWidth || window.innerWidth);
+    const h = Math.round(vv?.height || document.documentElement.clientHeight || window.innerHeight);
+    if (!w || !h) return;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+    renderer.setSize(w, h);
+  };
+  const fitSoon = () => {
+    fit();
+    for (const ms of [100, 300, 600, 1200]) setTimeout(fit, ms);
+  };
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', fitSoon);
+  window.visualViewport?.addEventListener('resize', fit);
 
   // The game runs in the station's frame, so as the station goes round, everything else turns the
   // other way about the planet's axis (rotation.y = +angle is a turn of -angle in atan2(z, x)).
