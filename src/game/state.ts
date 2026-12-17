@@ -27,6 +27,8 @@ export interface GameState {
   magnets: PlacedMagnet[];
   /** The rocket fleet, in berth order (one per level of the `rocket` upgrade). */
   rockets: RocketSave[];
+  /** Sweeper Drones, in order (one per level of the `drones` upgrade): where each is and what it carries. */
+  drones: DroneSave[];
   /** Fleet Beacons placed in the rings, by number (null: that one isn't out). */
   beacons: (PlacedMagnet | null)[];
   /** The tool picked at the dock. null (or not owned): the best tool owned. */
@@ -58,6 +60,13 @@ export interface RocketSave {
   beacon: number | null;
   /** Credits its loads have sold for, all told. */
   haul: number;
+}
+
+export interface DroneSave {
+  pos: [number, number, number];
+  /** Its little hold, sold when it unloads at a drop-off. */
+  cargo: Cargo;
+  cargoGold: number;
 }
 
 export interface PlacedMagnet {
@@ -95,6 +104,7 @@ export function newState(carry?: Carry): GameState {
     decommissions: carry?.decommissions ?? 0,
     magnets: [],
     rockets: [],
+    drones: [],
     beacons: [],
     tool: null,
     consumables: emptyConsumables(),
