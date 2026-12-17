@@ -96,12 +96,13 @@ export class Tools {
       if (input.mouseClicked || (stats.holdGrab && input.mouseDown)) this.clickBuffer = 0.15;
       this.clickBuffer -= dt;
       if (this.clickBuffer > 0 && this.cooldown <= 0) {
-        this.clickBuffer = 0;
-        this.cooldown = stats.grabCooldown;
-        this.viewmodel.grab();
+        // Only with something in reach: a click at empty space does nothing (and, held, waits for scrap to come into reach).
         if (this.target !== null) {
+          this.clickBuffer = 0;
+          this.cooldown = stats.grabCooldown;
           if (!this.hasRoom(stats)) this.hooks.onCargoFull();
           else {
+            this.viewmodel.grab();
             const center = this.field.getPos(this.target, new THREE.Vector3());
             const aimed = this.target;
             this.take(aimed, TUNING.handPullSpeed, stats, stats.bundleTake);

@@ -49,13 +49,15 @@ export class TouchLook extends THREE.EventDispatcher<{ lock: object; unlock: obj
   }
 }
 
+/** The left share of the screen steers; the rest looks and grabs. */
+const LEFT_ZONE = 0.38;
 const STICK_RADIUS = 55;
 const DEAD = 0.28;
 
 /**
  * Builds the on-screen controls and feeds them into `input` as the keys and mouse button the game
- * already reads. Left thumb: a floating stick (WASD). Right thumb: drag anywhere to look; the big
- * button fires (and dragging from it still looks round); the rest are the key presses.
+ * already reads. Left thumb: a floating stick (WASD). Right thumb: touch anywhere on the right to
+ * grab, and drag to look round; the buttons are the other key presses.
  */
 export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
   document.body.classList.add('touch');
@@ -66,7 +68,6 @@ export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
   root.innerHTML = `
     <div id="t-look"></div>
     <div id="t-stick"><i id="t-stick-knob"></i></div>
-    <button id="t-fire" data-fire>Grab</button>
     <button class="t-hold" data-key="Space">Up</button>
     <button class="t-hold" data-key="KeyC">Down</button>
     <button class="t-hold" data-key="ShiftLeft">Boost</button>
@@ -88,27 +89,11 @@ export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
   const knob = $('#t-stick-knob');
   const lookZone = $('#t-look');
 
-  // ----- look: any touch on the right of the screen, and the fire button -----
-  const looks = new Map<number, { x: number; y: number; t: number; moved: number }>();
-  let fireHeld = 0; // pointers holding the fire button
-  let tapTimer = 0;
-
-  const startLook = (e: PointerEvent) => {
-    looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
-  };
-  const moveLook = (e: PointerEvent) => {
-    const p = looks.get(e.pointerId);
-    if (!p) return;
-    const dx = e.clientX - p.x;
-    const dy = e.clientY - p.y;
-    p.x = e.clientX;
-    p.y = e.clientY;
-    p.moved += Math.abs(dx) + Math.abs(dy);
-    look.look(dx, dy);
-  };
-  const endLook = (e: PointerEvent) => {
-    looks.delete(e.pointerId);
-  };
+  // ----- look and grab: any touch on the right of the screen. Touching grabs (hold for the beam or
+  // Auto Grab), and dragging turns the camera at the same time. -----
+  const looks = new Map<number, { x: number; y: number }>();
+  const fireIds = new Set<number>();
+  const rightSide = (x: number) => x > window.innerWidth * LEFT_ZONE;
 
   const bind = (el: HTMLElement, down: (e: PointerEvent) => void, move: ((e: PointerEvent) => void) | null, up: (e: PointerEvent) => void) => {
     el.addEventListener('pointerdown', (e) => {
@@ -117,48 +102,29 @@ export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
       down(e);
     });
     if (move) el.addEventListener('pointermove', move);
-    const end = (e: PointerEvent) => up(e);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
   };
 
-  // A quick tap on the look area grabs, like a mouse click.
   bind(
     lookZone,
-    startLook,
-    moveLook,
     (e) => {
-      const p = looks.get(e.pointerId);
-      endLook(e);
-      if (p && e.type === 'pointerup' && performance.now() - p.t < 220 && p.moved < 14) {
-        input.setFire(true);
-        clearTimeout(tapTimer);
-        tapTimer = window.setTimeout(() => !fireHeld && input.setFire(false), 140);
-      }
-    },
-  );
-
-  const fire = $('#t-fire');
-  const fireIds = new Set<number>();
-  bind(
-    fire,
-    (e) => {
-      startLook(e);
+      if (!rightSide(e.clientX)) return; // the left third is the stick
+      looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
       fireIds.add(e.pointerId);
-      fireHeld = fireIds.size;
-      fire.classList.add('on');
       input.setFire(true);
     },
-    moveLook,
     (e) => {
-      endLook(e);
-      if (!fireIds.delete(e.pointerId)) return;
-      fireHeld = fireIds.size;
-      if (!fireHeld) {
-        fire.classList.remove('on');
-        input.setFire(false);
-      }
+      const p = looks.get(e.pointerId);
+      if (!p) return;
+      look.look(e.clientX - p.x, e.clientY - p.y);
+      p.x = e.clientX;
+      p.y = e.clientY;
+    },
+    (e) => {
+      looks.delete(e.pointerId);
+      if (fireIds.delete(e.pointerId) && !fireIds.size) input.setFire(false);
     },
   );
 
@@ -179,11 +145,10 @@ export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
     input.setKey('KeyA', nx < -DEAD);
     input.setKey('KeyD', nx > DEAD);
   };
-  const stickZone = $('#t-look'); // the stick shares the look area: the left third steers, the rest looks
+  const stickZone = lookZone; // the stick shares the look area
   stickZone.addEventListener('pointerdown', (e) => {
-    if (e.clientX > window.innerWidth * 0.38 || stickId >= 0) return;
+    if (rightSide(e.clientX) || stickId >= 0) return;
     stickId = e.pointerId;
-    looks.delete(e.pointerId);
     ox = e.clientX;
     oy = e.clientY;
     stick.style.left = `${ox}px`;
@@ -223,9 +188,7 @@ export function setupTouchUI(input: Input, look: TouchLook, pause: () => void) {
     setStick(0, 0);
     stickId = -1;
     fireIds.clear();
-    fireHeld = 0;
     looks.clear();
-    fire.classList.remove('on');
     input.setFire(false);
     for (const c of ['Space', 'KeyC', 'ShiftLeft']) input.setKey(c, false);
     root.querySelectorAll('.on').forEach((n) => n.classList.remove('on'));

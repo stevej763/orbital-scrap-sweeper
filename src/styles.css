@@ -274,13 +274,11 @@ body:has(#complete:not([hidden])) #touch { display: none; }
 #t-stick-knob { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: var(--sign);
   border: 3px solid var(--ink); }
 
-#t-fire { right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 96px; height: 96px;
-  font-size: 20px; background: rgb(255 106 19 / 0.7); }
-#t-fire.on { background: var(--sign); }
 .t-hold { width: 58px; height: 58px; font-size: 13px; }
-.t-hold[data-key=Space] { right: calc(max(24px, env(safe-area-inset-right)) + 112px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 40px); }
-.t-hold[data-key=KeyC] { right: calc(max(24px, env(safe-area-inset-right)) + 112px); bottom: max(10px, env(safe-area-inset-bottom)); }
-.t-hold[data-key=ShiftLeft] { right: calc(max(24px, env(safe-area-inset-right)) + 19px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 108px); }
+#touch { --rt: max(16px, env(safe-area-inset-right)); --bt: max(14px, env(safe-area-inset-bottom)); }
+.t-hold[data-key=KeyC] { right: var(--rt); bottom: var(--bt); }
+.t-hold[data-key=Space] { right: var(--rt); bottom: calc(var(--bt) + 66px); }
+.t-hold[data-key=ShiftLeft] { right: var(--rt); bottom: calc(var(--bt) + 132px); }
 #t-actions { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom));
   display: flex; gap: 6px; pointer-events: none; }
 #t-actions button { position: static; width: 52px; height: 52px; font-size: 9px; }
