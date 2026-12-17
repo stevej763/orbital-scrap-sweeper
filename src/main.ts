@@ -27,6 +27,7 @@ import {
   canBuyConsumable,
   cargoCount,
   compactBonus,
+  computeDroneStats,
   computeStats,
   itemTier,
   licenceMult,
@@ -54,6 +55,7 @@ import { Tools } from './game/tools';
 import { MAGNET_PICKUP_RANGE, Magnets } from './game/magnets';
 import { BOARD_RANGE, MODE_NAMES, type Rocket } from './game/rocket';
 import { Fleet } from './game/fleet';
+import { Drones } from './game/drones';
 import { BEACON_PICKUP_RANGE, Beacons } from './game/beacons';
 import { Events } from './game/events';
 import { newSeed } from './game/fieldsave';
@@ -80,6 +82,16 @@ const state = loaded?.state ?? newState();
 let stats = computeStats(state.levels, TUNING, state.tool);
 /** Everything that multiplies a sale: refinery and Salvage Licences. */
 const saleMult = () => stats.valueMult * licenceMult(state.licences);
+/** The fraction of a credit left over by earlier sales: paid out once it adds up to a whole one. */
+let creditCarry = 0;
+/** Whole credits a sale worth `raw` pays now, counting the carried fraction (doesn't take it). */
+const payable = (raw: number) => Math.floor(raw + creditCarry);
+/** Pay out a sale worth `raw` (fractional) credits; the leftover fraction carries to the next sale. */
+function earn(raw: number): number {
+  const v = payable(raw);
+  creditCarry = raw + creditCarry - v;
+  return v;
+}
 
 camera.position.copy(STATION.spawn);
 camera.lookAt(STATION.dock);
@@ -162,7 +174,7 @@ const tools = new Tools(scene, camera, field, state, particles, viewmodel, {
 let magnetEarned = 0;
 const magnets = new Magnets(scene, field, state, {
   onPull(type, gold, n) {
-    const v = Math.floor(ITEMS[type].value * n * (gold ? GOLD_MULT : 1) * saleMult());
+    const v = earn(ITEMS[type].value * n * (gold ? GOLD_MULT : 1) * saleMult());
     state.credits += v;
     state.totalEarned += v;
     state.totalCollected += n;
@@ -208,6 +220,32 @@ const fleet = new Fleet(scene, field, state, beacons, {
   },
 });
 const piloting = () => fleet.piloted !== null;
+
+// ---------- Sweeper Drones ----------
+// They hunt stray scrap and carry it home to a drop-off, where it is sold on the spot.
+let droneStats = computeDroneStats(state.levels);
+let lastDropSound = 0;
+const drones = new Drones(scene, field, state, {
+  onPull(type, gold, n) {
+    state.totalCollected += n;
+    logCollect(type, gold, n);
+  },
+  onDeliver(cargo, cargoGold, units, at) {
+    let raw = cargoGold;
+    for (const id of ITEM_IDS) raw += cargo[id] * ITEMS[id].value;
+    const v = earn(raw * saleMult());
+    state.credits += v;
+    state.totalEarned += v;
+    shipFreight(units);
+    particles.burst(at, _color.set(COL.yellow), 6, 0.8);
+    // A soft clunk now and then from drop-offs near you; a big swarm would drown everything else.
+    const now = performance.now();
+    if (at.distanceTo(camera.position) < 25 && now - lastDropSound > 400) {
+      lastDropSound = now;
+      sfx.intake();
+    }
+  },
+});
 {
   const p = fleet.piloted;
   if (p) {
@@ -224,7 +262,7 @@ function sellRocket(r: Rocket) {
     if (r.boarded) hud.toast(`${r.name} landed. Its hold was empty`, 'info', 'rocket-landed');
     return;
   }
-  const value = rocketSellValue(rc.cargo, rc.cargoGold, r.stats.compactLevel, saleMult());
+  const value = earn(rocketSellValue(rc.cargo, rc.cargoGold, r.stats.compactLevel, saleMult()));
   state.credits += value;
   state.totalEarned += value;
   rc.haul += value;
@@ -316,6 +354,7 @@ const events = new Events(scene, field, {
   },
   storm(on) {
     fleet.hold = on;
+    drones.hold = on;
     document.body.classList.toggle('storm', on);
   },
   added: () => persist(),
@@ -332,7 +371,7 @@ if (loaded && loaded.offlineSeconds > 60) {
 
 // Saves from before the colony: count what has been sold so far as delivered (all but what's still in a hold).
 if (state.delivered < 0) {
-  const held = cargoCount(state.cargo) + state.rockets.reduce((n, r) => n + cargoCount(r.cargo), 0);
+  const held = cargoCount(state.cargo) + state.rockets.reduce((n, r) => n + cargoCount(r.cargo), 0) + drones.held();
   state.delivered = Math.max(0, field.total - field.remaining - held);
 }
 
@@ -351,6 +390,7 @@ function updateColony(dt: number) {
 /** Save everything, including which scrap is gone. */
 function persist() {
   fleet.store();
+  drones.store();
   state.field = field.serialize();
   saveGame(state);
 }
@@ -463,8 +503,8 @@ function decommission() {
 /** Field clear and the last load sold: wait for the receipt to land, then show the screen. */
 function checkComplete(dt: number) {
   if (state.completed || !field.allCollected) return;
-  if (cargoCount(state.cargo) + fleet.rockets.reduce((n, r) => n + cargoCount(r.data.cargo), 0) > 0) {
-    if (!clearToastShown) hud.toast('Field clear. Sell the last load at the dock, and bring the rockets home', 'good');
+  if (cargoCount(state.cargo) + fleet.rockets.reduce((n, r) => n + cargoCount(r.data.cargo), 0) + drones.held() > 0) {
+    if (!clearToastShown) hud.toast('Field clear. Sell the last load at the dock, and wait for the rockets and drones to come home', 'good');
     clearToastShown = true;
     return;
   }
@@ -524,6 +564,12 @@ function buy(id: UpgradeId, rocketIndex?: number): boolean {
     const [r] = fleet.sync();
     if (r?.index === 0) hud.toast('Your first rocket is on the pad. It flies itself; press F next to it to fly it yourself', 'good');
     else if (r) hud.toast(`${r.name} is ready on berth ${r.index + 1}. Upgrade it on its own tab here`, 'good');
+  }
+  if (id.startsWith('drone')) {
+    droneStats = computeDroneStats(state.levels);
+    drones.sync();
+    if (id === 'drones' && state.levels.drones === 1) hud.toast('Your first Sweeper Drone is out. It hunts stray scrap and brings it home to the drop-off under the counter', 'good');
+    if (id === 'droneDepot') hud.toast(`Drone Depot ${state.levels.droneDepot} launched round the ring. Drones spread out to work round it`, 'good');
   }
   if (id === 'fleetBeacon') hud.toast('Press B out in the rings to place the beacon, then send rockets to it on the fleet board', 'info');
   if (id === 'orbMagnet') hud.toast('Press G out in the rings to put the magnet in orbit', 'info');
@@ -589,7 +635,7 @@ function saleInfo(_mode: ShopMode): SaleInfo {
   return {
     title: 'Your hold',
     count: cargoCount(state.cargo),
-    value: Math.floor((sellValue(state.cargo, 1) + state.cargoGold) * saleMult()),
+    value: payable((sellValue(state.cargo, 1) + state.cargoGold) * saleMult()),
     here: counterAtDock,
     away: 'Sell them at the dock',
   };
@@ -601,7 +647,7 @@ function sell(mode: ShopMode) {
   if (mode !== 'counter' || !info.here || info.count === 0) return;
   sfx.buy();
   const sold = { ...state.cargo };
-  const value = info.value;
+  const value = earn((sellValue(state.cargo, 1) + state.cargoGold) * saleMult());
   state.credits += value;
   state.totalEarned += value;
   hud.creditsHold = value;
@@ -660,6 +706,7 @@ function magnetPrompt(): string {
 const fleetHud = () => [
   ...fleet.rockets.filter((r) => !r.boarded && !r.landed).map((r) => ({ label: r.name, at: toScreen(r.pos) })),
   ...beacons.positions().map((b) => ({ label: `Beacon ${b.k + 1}`, at: toScreen(b.pos) })),
+  ...drones.depotPositions().map((pos, k) => ({ label: `Depot ${k + 1}`, at: toScreen(pos) })),
 ];
 
 const magnetHud = () =>
@@ -926,6 +973,7 @@ function frame(timestamp?: number) {
   if (playing && !flying && shielded && input.mouseClicked) hud.toast('Tools are off inside the shield. Fly out to collect', 'info', 'shield-tools');
   tools.update(dt, input, stats, playing && !flying && !shielded);
   magnets.update(dt, stats);
+  drones.update(dt, droneStats);
   field.update(dt, camera, renderer.getDrawingBufferSize(_buf).y);
   engine.setOrbitTime(field.time);
   updateColony(dt);
@@ -982,7 +1030,9 @@ if (import.meta.env.DEV) {
   (window as any).__game = {
     state, field, camera, renderer, controls, tools, input, shop, log, events, buy, sell, persist, magnets, shield, station,
     getStats: () => stats,
+    getDroneStats: () => droneStats,
     fleet,
+    drones,
     beacons,
     teleportKey,
   };

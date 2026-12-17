@@ -68,10 +68,20 @@ export type UpgradeId =
   | 'rocketFuel'
   | 'rocketNav'
   | 'fleetBeacon'
+  | 'drones'
+  | 'droneSpeed'
+  | 'droneGrab'
+  | 'droneHold'
+  | 'droneMagnet'
+  | 'droneDepot'
   | 'teleporter';
 
 /** Most rockets in the fleet (one berth each on the landing pad). */
 export const MAX_ROCKETS = 8;
+/** Most Sweeper Drones in the swarm. */
+export const MAX_DRONES = 100;
+/** Most Drone Depots round the ring (besides the station's own drop-off). */
+export const MAX_DEPOTS = 5;
 
 export interface UpgradeDef {
   id: UpgradeId;
@@ -99,7 +109,7 @@ export const SHOP_SECTIONS: ShopSection[] = ['tools', 'suit', 'fleet', 'station'
 export const SECTION_NAMES: Record<ShopSection, string> = {
   tools: 'Tools',
   suit: 'Suit',
-  fleet: 'Magnets and fleet',
+  fleet: 'Drones and fleet',
   station: 'Station',
 };
 
@@ -131,6 +141,14 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'beamPull', name: 'Beam Pull', desc: 'Beam captures more debris per second.', kind: 'levelled', baseCost: 11_000, growth: 1.5, maxLevel: 20, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'beamSplit', name: 'Beam Split', desc: 'The beam drains one more Stardust Cluster at once, each at full pull.', kind: 'levelled', baseCost: 250_000, growth: 2.2, maxLevel: 4, requires: 'beam', tool: 'beam', section: 'tools' },
   { id: 'magnet', name: 'Suit Magnet', desc: 'A magnet on your suit pulls in scrap around you.', kind: 'levelled', baseCost: 50_000, growth: 1.6, maxLevel: 15, section: 'suit' },
+  // Sweeper Drones: cheap to buy in numbers from the claw on, small and slow at first. They hunt the
+  // small leftover piles everything else skips and carry them home; their (shared) upgrades are dear.
+  { id: 'drones', name: 'Sweeper Drone', desc: 'A little drone that hunts down stray scrap and small leftover piles, and carries them home to the drone drop-off to sell.', kind: 'levelled', baseCost: 2000, growth: 1.06, maxLevel: MAX_DRONES, requires: 'claw', section: 'fleet' },
+  { id: 'droneSpeed', name: 'Drone Speed', desc: 'Every drone flies faster.', kind: 'levelled', baseCost: 150_000, growth: 1.5, maxLevel: 8, requires: 'drones', section: 'fleet' },
+  { id: 'droneGrab', name: 'Drone Grab', desc: 'Every drone grabs faster, and takes more from a Stardust Cluster with each grab.', kind: 'levelled', baseCost: 150_000, growth: 1.5, maxLevel: 8, requires: 'drones', section: 'fleet' },
+  { id: 'droneHold', name: 'Drone Hold', desc: 'Every drone carries more before flying home.', kind: 'levelled', baseCost: 150_000, growth: 1.5, maxLevel: 8, requires: 'drones', section: 'fleet' },
+  { id: 'droneMagnet', name: 'Drone Magnet', desc: 'A magnet on every drone pulls in stray scrap around it as it flies.', kind: 'levelled', baseCost: 300_000, growth: 1.6, maxLevel: 6, requires: 'drones', section: 'fleet' },
+  { id: 'droneDepot', name: 'Drone Depot', desc: 'Launch a drop-off depot further round the ring. Drones spread out to work round it and unload at the nearest.', kind: 'levelled', baseCost: 1_000_000, growth: 1.6, maxLevel: MAX_DEPOTS, requires: 'drones', section: 'fleet' },
   { id: 'teleporter', name: 'Teleporter Pad', desc: 'STATION: build a pad on the station so Teleports can bring you home.', kind: 'station', baseCost: 5000, growth: 1, maxLevel: 1, requires: 'claw', section: 'station' },
   { id: 'orbMagnet', name: 'Orbital Magnet', desc: 'A giant magnet you place in orbit (G). It pulls in scrap and sells it on its own.', kind: 'levelled', baseCost: 400_000, growth: 1.9, maxLevel: 8, requires: 'beam', section: 'fleet' },
   { id: 'orbRadius', name: 'Magnet Field', desc: 'Orbital magnets pull from further away.', kind: 'levelled', baseCost: 150_000, growth: 1.55, maxLevel: 15, requires: 'orbMagnet', section: 'fleet' },
@@ -233,6 +251,11 @@ export const TUNING = {
   rocketTurnaround: 2.5,
   /** Stardust a second the suit magnet draws out of Stardust Clusters, before Suit Magnet upgrades. */
   suitBundleRate: 20,
+  /** A new drone's top speed (m/s), hold (pieces), wait between grabs (s) and Stardust per grab. */
+  droneSpeed: 5,
+  droneHold: 4,
+  droneGrabEvery: 1,
+  droneTake: 2,
 };
 export type Tuning = typeof TUNING;
 
@@ -415,6 +438,33 @@ export function computeStats(levels: Levels, t: Tuning = TUNING, picked?: ToolId
   };
 }
 
+export interface DroneStats {
+  drones: number;
+  depots: number;
+  /** Top speed (m/s). */
+  speed: number;
+  /** Pieces (Stardust counts one each) it carries before flying home. */
+  hold: number;
+  /** Seconds between grabs. */
+  grabEvery: number;
+  /** Stardust taken from a Stardust Cluster with each grab. */
+  take: number;
+  /** How far round it the drone's magnet pulls stray scrap (0: no magnet). */
+  magnetRadius: number;
+}
+
+export function computeDroneStats(levels: Levels, t: Tuning = TUNING): DroneStats {
+  return {
+    drones: levels.drones,
+    depots: levels.droneDepot,
+    speed: t.droneSpeed * 1.25 ** levels.droneSpeed,
+    hold: Math.floor(t.droneHold * 1.5 ** levels.droneHold),
+    grabEvery: t.droneGrabEvery * 0.8 ** levels.droneGrab,
+    take: Math.floor(t.droneTake * 1.5 ** levels.droneGrab),
+    magnetRadius: levels.droneMagnet > 0 ? 1.5 + 1.5 * levels.droneMagnet : 0,
+  };
+}
+
 export function upgradeCost(def: UpgradeDef, level: number): number {
   return Math.floor(def.baseCost * def.growth ** level);
 }
@@ -487,6 +537,7 @@ export interface EffectPreview {
  */
 export function effectPreview(id: UpgradeId, levels: Levels): EffectPreview {
   if (UPGRADE_BY_ID[id].perRocket) return rocketPreview(id, levels);
+  if (id.startsWith('drone')) return dronePreview(id, levels);
   // A tool's own upgrades show that tool's numbers, whichever tool is in use.
   const tool = UPGRADE_BY_ID[id].tool;
   const cur = computeStats(levels, TUNING, tool);
@@ -546,6 +597,28 @@ export function effectPreview(id: UpgradeId, levels: Levels): EffectPreview {
       return f('Rockets', (s) => `${s.rockets}`);
     case 'fleetBeacon':
       return f('Beacons', (s) => `${s.beacons}`);
+    default:
+      return { label: '', cur: '', next: '' };
+  }
+}
+
+function dronePreview(id: UpgradeId, levels: Levels): EffectPreview {
+  const cur = computeDroneStats(levels);
+  const next = computeDroneStats({ ...levels, [id]: levels[id] + 1 });
+  const f = (label: string, fmt: (s: DroneStats) => string): EffectPreview => ({ label, cur: fmt(cur), next: fmt(next) });
+  switch (id) {
+    case 'drones':
+      return f('Drones', (s) => `${s.drones}`);
+    case 'droneSpeed':
+      return f('Speed', (s) => `${s.speed.toFixed(1)} m/s`);
+    case 'droneGrab':
+      return f('Grabs', (s) => `every ${s.grabEvery.toFixed(2)} s, ${s.take} Stardust`);
+    case 'droneHold':
+      return f('Holds', (s) => `${s.hold}`);
+    case 'droneMagnet':
+      return f('Pulls from', (s) => (s.magnetRadius ? `${s.magnetRadius.toFixed(1)} m` : 'No magnet'));
+    case 'droneDepot':
+      return f('Depots', (s) => `${s.depots}`);
     default:
       return { label: '', cur: '', next: '' };
   }
@@ -638,7 +711,7 @@ export function compactBonus(cargo: Cargo, compactLevel: number): number {
   return base * (compactValue(compactLevel) - 1);
 }
 
-/** What a rocket load sells for: items, gold extra and compactor bonus, times the sale multiplier. */
+/** What a rocket load sells for: items, gold extra and compactor bonus, times the sale multiplier. Not rounded: the caller carries the fraction. */
 export function rocketSellValue(cargo: Cargo, gold: number, compactLevel: number, mult: number): number {
-  return Math.floor((sellValue(cargo, 1) + gold + compactBonus(cargo, compactLevel)) * mult);
+  return (sellValue(cargo, 1) + gold + compactBonus(cargo, compactLevel)) * mult;
 }

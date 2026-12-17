@@ -1,5 +1,5 @@
 import { COL } from '../engine/lowpoly';
-import { ball, box, cylX, cylY, cylZ, hoopY, hoopZ, pipe, rod, shift, truss, type Geo, type V3 } from '../engine/shapes';
+import { ball, box, cylX, cylY, cylZ, hoopY, hoopZ, pipe, rod, shift, tapeY, truss, type Geo, type V3 } from '../engine/shapes';
 
 /**
  * Every fixed part of the station, as lists of coloured geometry in world metres.
@@ -565,4 +565,25 @@ export function dish(r: number): Geo[] {
   ];
   p.push(...bowl.map((g) => g.rotateX(-0.45).translate(0, 1.0, 0.2)));
   return p;
+}
+
+// ---------- Sweeper Drone drop-off ----------
+
+/** Height of the drop-off hopper's mouth above its own origin: where a drone tips its load in. */
+export const HOPPER_MOUTH = 0.75;
+
+/**
+ * The hopper drones unload into: a dark funnel with a hazard-tape lip over a hull-white bin.
+ * Shared by the station's drop-off and the depots round the ring. `strut`: a brace back to this point.
+ */
+export function droneHopper(strut?: V3): Geo[] {
+  const lip = tapeY(1.2, 0.09, 12, [0, HOPPER_MOUTH, 0]);
+  return [
+    cylY(1.2, 0.45, 0.9, COL.dark, [0, HOPPER_MOUTH - 0.45, 0], 10),
+    box(1.3, 0.9, 1.3, COL.hull, [0, -0.55, 0]),
+    box(1.36, 0.14, 1.36, COL.trim, [0, -0.35, 0]),
+    cylY(0.35, 0.35, 0.3, COL.metal, [0, -1.15, 0], 8),
+    ...lip,
+    ...(strut ? [rod([0, -0.4, 0], strut, 0.09, COL.metal, 6)] : []),
+  ];
 }
