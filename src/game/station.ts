@@ -38,6 +38,8 @@ export const STATION = {
   landingPad: new THREE.Vector3(0, -1.4, -18),
   /** Where the first rocket sits on the landing pad, nose pointing away from the station (-z). */
   rocketPark: new THREE.Vector3(0, -0.1, -18),
+  /** Sweeper Drone drop-off (once bought): a hopper hanging off the hub's front right corner, below the counter. */
+  droneDrop: new THREE.Vector3(4.2, -4.2, 3.8),
   /** The freight wharf's berth, out to port in front of the hub: where the colony freighter's centre sits when clamped alongside. */
   freight: new THREE.Vector3(...P.FREIGHT_COLLAR),
 };
@@ -81,6 +83,8 @@ export interface StationPlan {
   gantry: boolean;
   /** Where you swap tools: built with the first tool after the hand. */
   locker: boolean;
+  /** The Sweeper Drones' drop-off hopper. */
+  droneDrop: boolean;
 }
 
 /** The one place that decides which purchase builds what. */
@@ -101,9 +105,10 @@ export function planStation(l: Levels): StationPlan {
     berths: Math.max(1, l.rocket),
     gantry: l.rocket > 0,
     locker: true,
+    droneDrop: l.drones > 0,
   };
   // Every big addition needs more power.
-  const big = [plan.refinery > 0, plan.workshop > 0, plan.coils > 0, plan.teleporter, plan.hangar > 0, plan.control > 0, plan.landingPad, plan.crew].filter(Boolean).length;
+  const big = [plan.refinery > 0, plan.workshop > 0, plan.coils > 0, plan.teleporter, plan.hangar > 0, plan.control > 0, plan.landingPad, plan.crew, plan.droneDrop].filter(Boolean).length;
   return { ...plan, panels: 1 + Math.floor(big / 2) };
 }
 
@@ -280,6 +285,7 @@ export class Station {
     if (p.teleporter) put('teleporter', true, STATION.pad.toArray() as V3, () => this.buildTeleporter());
     if (p.landingPad) put('landingPad', p.berths, STATION.landingPad.toArray() as V3, () => this.buildLandingPad(p.berths));
     if (p.gantry) put('gantry', true, STATION.landingPad.toArray() as V3, () => partsMesh(gantry()));
+    if (p.droneDrop) put('droneDrop', true, STATION.droneDrop.toArray() as V3, () => this.buildDroneDrop());
 
     for (const [id, s] of this.sections) {
       if (keep.has(id)) continue;
@@ -422,6 +428,18 @@ export class Station {
     label.scale.set(1.9, 0.83, 1);
     label.position.set(0, r + 0.85, 0);
     g.add(label);
+    return g;
+  }
+
+  private buildDroneDrop() {
+    const g = new THREE.Group();
+    // Braced back to the hub's lower front corner.
+    const strut = _v.set(1.6, -1.6, 1.8).sub(STATION.droneDrop).toArray() as V3;
+    g.add(partsMesh(P.droneHopper(strut)));
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture('Drones', COL.yellow, COL.ink) }));
+    sign.scale.set(2.0, 0.88, 1);
+    sign.position.set(0, P.HOPPER_MOUTH + 1.1, 0);
+    g.add(sign);
     return g;
   }
 

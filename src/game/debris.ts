@@ -215,6 +215,8 @@ const _s = new THREE.Vector3();
 const _p2 = new THREE.Vector3();
 /** How many of the best-looking piles a sweeping Nav Computer looks at more closely. */
 const SWEEP_CANDIDATES = 10;
+/** A pile with this many pieces or fewer left counts as leftovers to a Sweeper Drone. */
+export const STRAGGLER = 8;
 const _topC = new Int32Array(SWEEP_CANDIDATES);
 const _topS = new Float64Array(SWEEP_CANDIDATES);
 /**
@@ -1281,6 +1283,45 @@ export class DebrisField {
     return out;
   }
 
+  /** Clusters with scrap left whose pieces may come within r of p, into `out` (for a cheap repeat query with inSphereOf). */
+  clustersWithin(p: THREE.Vector3, r: number, out: number[]): number[] {
+    out.length = 0;
+    for (const c of this.clustersNear(p, r)) out.push(c);
+    return out;
+  }
+
+  /**
+   * Like inSphereAny, but only looks in the given clusters, and measures at most `scan` live pieces,
+   * starting somewhere different in each cluster every call: repeated calls (a drone's magnet)
+   * still cover a big loose cloud without measuring all of it each time.
+   */
+  inSphereOf(clusters: ArrayLike<number>, center: THREE.Vector3, r: number, max: number, scan = Infinity): DebrisRef[] {
+    const out: DebrisRef[] = [];
+    const r2 = r * r;
+    let budget = scan;
+    for (let k = 0; k < clusters.length && budget > 0; k++) {
+      const c = clusters[k];
+      if (this.cRemaining[c] === 0) continue;
+      const lim = r + this.cReach[c];
+      const dx = this.cx[c] - center.x;
+      const dy = this.cy[c] - center.y;
+      const dz = this.cz[c] - center.z;
+      if (dx * dx + dy * dy + dz * dz > lim * lim) continue;
+      const s0 = this.cStart[c];
+      const len = this.cEnd[c] - s0;
+      const from = scan < Infinity ? Math.floor(Math.random() * len) : 0;
+      for (let j = 0; j < len && budget > 0; j++) {
+        const i = s0 + ((from + j) % len);
+        if (this.state[i] !== FLOAT) continue;
+        budget--;
+        if (this.posInto(i, _p).distanceToSquared(center) > r2) continue;
+        out.push(i);
+        if (out.length >= max) return out;
+      }
+    }
+    return out;
+  }
+
   /** Floating pieces inside a cone, nearest first. `only`: just single pieces, or just Stardust Clusters. */
   inCone(origin: THREE.Vector3, dir: THREE.Vector3, range: number, halfAngle: number, max: number, only?: 'singles' | 'bundles'): DebrisRef[] {
     this.nCand = 0;
@@ -1432,6 +1473,64 @@ export class DebrisField {
       }
     }
     return best;
+  }
+
+  /**
+   * Somewhere for a Sweeper Drone to go: the nearest cluster with scrap left, where small leftovers
+   * (STRAGGLER pieces or fewer) count as three times closer than bigger piles, so drones go for what
+   * everything else skips. Only clusters within `leash` of `home` count; if there are none there it
+   * looks anywhere. `claimed` counts the drones already on each cluster: a pile takes no more drones
+   * than it would take holds of size `hold` to empty. Returns -1 if the field is empty.
+   */
+  pickStraggler(from: THREE.Vector3, home: THREE.Vector3, leash: number, claimed: Map<number, number>, hold: number): number {
+    const near = this.stragglerIn(from, home, leash, claimed, hold);
+    return near >= 0 ? near : this.stragglerIn(from, home, Infinity, claimed, hold);
+  }
+
+  private stragglerIn(from: THREE.Vector3, home: THREE.Vector3, leash: number, claimed: Map<number, number>, hold: number): number {
+    let best = -1;
+    let bestScore = Infinity;
+    const l2 = leash * leash;
+    for (let c = 0; c < this.nClusters; c++) {
+      const left = this.cRemaining[c];
+      if (left === 0) continue;
+      const on = claimed.get(c) ?? 0;
+      if (on > 0 && on >= Math.ceil(left / Math.max(1, hold))) continue;
+      this.clusterPos(c, _p);
+      if (leash < Infinity && _p.distanceToSquared(home) > l2) continue;
+      const score = _p.distanceTo(from) * (left <= STRAGGLER ? 1 : 3);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * A floating piece of cluster c near pos, or -1: the nearest of the first `scan` live pieces, so
+   * a drone working a dense blob of thousands doesn't measure them all after every grab.
+   */
+  nearestInCluster(c: number, pos: THREE.Vector3, scan = 256): DebrisRef {
+    if (c < 0 || c >= this.nClusters || this.cRemaining[c] === 0) return -1;
+    let best = -1;
+    let bestD2 = Infinity;
+    let left = scan;
+    for (let i = this.cStart[c], end = this.cEnd[c]; i < end && left > 0; i++) {
+      if (this.state[i] !== FLOAT) continue;
+      left--;
+      const d2 = this.posInto(i, _p).distanceToSquared(pos);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /** Which cluster a piece belongs to. */
+  clusterOf(i: DebrisRef): number {
+    return this.cluster[i];
   }
 
   /** Credits' worth in clusters (other than `skip` and `exclude`) within `reach` of the line a to b. */

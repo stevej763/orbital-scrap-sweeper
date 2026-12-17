@@ -1,5 +1,5 @@
-import { ROCKET_UPGRADES, emptyCargo, emptyConsumables, emptyLevels, type Levels, type RocketLevels, type UpgradeId } from './economy';
-import { emptyLog, newState, type GameState, type PlacedMagnet, type RocketMode, type RocketSave } from './state';
+import { ROCKET_UPGRADES, UPGRADE_BY_ID, emptyCargo, emptyConsumables, emptyLevels, type Levels, type RocketLevels, type UpgradeId } from './economy';
+import { emptyLog, newState, type DroneSave, type GameState, type PlacedMagnet, type RocketMode, type RocketSave } from './state';
 
 const KEY = 'orbital-scrap-sweeper/save-v2';
 /** Saves from before the per-tool economy and the 3.5M field. They start over, keeping the log and licences. */
@@ -30,6 +30,7 @@ export function loadGame(): { state: GameState; offlineSeconds: number; restarte
       magnets: placedList(data.magnets),
       beacons: Array.isArray(data.beacons) ? data.beacons.map((b: any) => (b ? { r: b.r, y: b.y, angle: b.angle } : null)) : [],
       rockets: [],
+      drones: droneList(data.drones),
       log: Object.fromEntries(Object.entries(emptyLog()).map(([id, e]) => [id, { ...e, ...data.log?.[id] }])) as GameState['log'],
     };
     delete (state as any).savedAt;
@@ -55,10 +56,17 @@ function knownLevels(saved: unknown): Levels {
   if (saved && typeof saved === 'object') {
     for (const id of Object.keys(levels) as UpgradeId[]) {
       const v = (saved as Record<string, unknown>)[id];
-      if (typeof v === 'number' && Number.isFinite(v)) levels[id] = v;
+      if (typeof v === 'number' && Number.isFinite(v)) levels[id] = Math.max(0, Math.min(v, UPGRADE_BY_ID[id].maxLevel));
     }
   }
   return levels;
+}
+
+function droneList(saved: unknown): DroneSave[] {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter((d: any) => d && Array.isArray(d.pos) && d.pos.length === 3)
+    .map((d: any) => ({ pos: d.pos, cargo: { ...emptyCargo(), ...d.cargo }, cargoGold: d.cargoGold ?? 0 }));
 }
 
 function placedList(saved: unknown): PlacedMagnet[] {

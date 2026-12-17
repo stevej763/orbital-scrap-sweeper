@@ -352,8 +352,8 @@ describe('rocket bay', () => {
       expect(UPGRADE_BY_ID[id].requires).toBe('rocket');
       expect(UPGRADE_BY_ID[id].perRocket).toBe(true);
     }
-    // Drones are gone.
-    expect(UPGRADES.some((u) => (u.id as string).startsWith('drone'))).toBe(false);
+    // The old drones' ids are gone for good (the new Sweeper Drones use other ids, so old levels aren't revived).
+    expect(UPGRADES.some((u) => (u.id as string) === 'drone' || (u.id as string) === 'droneBay')).toBe(false);
     // The rocket is bought at the landing pad, so the pad comes first.
     expect(UPGRADE_BY_ID.rocket.requires).toBe('landingPad');
   });
