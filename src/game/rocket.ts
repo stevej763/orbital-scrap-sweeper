@@ -45,6 +45,11 @@ const R = Math.PI / 2;
 const POD_ORDER: PodId[] = ['nose', 'port', 'starboard', 'rear', 'top', 'bottom'];
 /** How often a collecting rocket checks whether its pile is still worth staying for (s). */
 const WATCH = 3;
+/**
+ * A sweeping rocket (Nav Computer 4) only flies through a pile if it can go at least this fast
+ * (m/s) and still empty it on the way past; slower than that, it stops and works the pile.
+ */
+const SWEEP_MIN = 4;
 
 const _f = new THREE.Vector3();
 const _dir = new THREE.Vector3();
@@ -74,6 +79,7 @@ export const MODE_NAMES = {
   docked: 'On its berth',
   outbound: 'Flying out',
   collecting: 'Collecting',
+  sweeping: 'Sweeping',
   returning: 'Heading home',
   landing: 'Landing',
 } as const;
@@ -409,6 +415,10 @@ export class Rocket {
     }
     this.field.clusterPos(this.target, _g);
     const d = this.pos.distanceTo(_g);
+    if (s.navLevel >= 4 && this.data.mode !== 'collecting') {
+      this.sweep(dt, _g, d, speed);
+      return;
+    }
     if (this.data.mode === 'outbound') {
       this.steer(dt, _g, speed, true);
       if (d < Math.max(5, s.range * 0.4)) {
@@ -425,6 +435,11 @@ export class Rocket {
       _q.setFromAxisAngle(UP, 0.35 * dt);
       this.quat.premultiply(_q);
     } else this.face(dt, _f.subVectors(_g, this.pos), 2);
+    // A sweeper stops only while the pile is too much to take in passing: once it isn't, sweep on.
+    if (s.navLevel >= 4 && this.passSpeed(speed) >= SWEEP_MIN * 2) {
+      this.plotOn();
+      return;
+    }
     this.watch -= dt;
     if (this.watch <= 0) {
       // Barely pulling anything any more: the pile is spent, or out of reach. Find another.
@@ -440,14 +455,69 @@ export class Rocket {
   }
 
   /**
-   * Accelerate towards `goal` (slowing to arrive), going round the station's shield rather than
-   * through it, and turn the nose along the way when `face` is set.
+   * Nav Computer 4: fly through the pile rather than stopping in it, easing off only as much as
+   * the beams need to empty it on the way past, and plot on to the next one from the middle of it,
+   * leaving the beams to take what is left as it goes. A pile too big (or beams too weak) to take
+   * in passing gets the usual stop.
    */
-  private steer(dt: number, goal: THREE.Vector3, speed: number, face: boolean) {
+  private sweep(dt: number, goal: THREE.Vector3, d: number, speed: number) {
+    const s = this.stats;
+    const pass = this.passSpeed(speed);
+    if (pass < SWEEP_MIN) {
+      this.data.mode = 'outbound';
+      this.steer(dt, goal, speed, true);
+      if (d < Math.max(5, s.range * 0.4)) {
+        this.data.mode = 'collecting';
+        this.watch = WATCH;
+        this.pulled = 0;
+      }
+      return;
+    }
+    this.data.mode = d < s.range * 2 ? 'sweeping' : 'outbound';
+    // Brake only enough to be down to the pass speed as the pile comes into reach.
+    const out = Math.max(0, d - s.range);
+    const want = Math.min(speed, Math.sqrt(pass * pass + 2 * s.accel * 0.5 * out));
+    this.steer(dt, goal, want, true, false);
+    // Through the middle, or past it: on to the next.
+    const through = d < Math.max(3, this.field.clusterBound(this.target) * 0.6);
+    const past = d < s.range * 0.5 && _p.subVectors(goal, this.pos).dot(this.velocity) < 0;
+    if (through || past) this.plotOn();
+  }
+
+  /**
+   * How fast it could fly through its pile and still empty it on the way past: the pile is in
+   * reach for about twice the beam reach, and the beams only cover part of the space round it
+   * until they pull from all round. Capped at `max`.
+   */
+  private passSpeed(max: number): number {
+    const s = this.stats;
+    const dirs = emitterDirs(s.emitterLevel);
+    const cover = dirs === 'sphere' ? 1 : (dirs.length / 6) * 0.7;
+    const pull = s.rate * emitterPull(s.emitterLevel) * cover;
+    const load = Math.max(1, Math.min(this.field.clusterLeft(this.target), s.cap - this.holdUsed()));
+    return Math.min(max, (2 * s.range * pull) / load);
+  }
+
+  /** Leave this pile to the beams and pick the next from here, the way it is going. */
+  private plotOn() {
+    // Not straight back to it if there's some left: carry on, and come round later if it's worth it.
+    if (this.field.clusterLeft(this.target) > 0) this.spurned.set(this.target, this.time + 8);
+    this.target = this.hooks.pickTarget(this);
+    this.watch = WATCH;
+    this.pulled = 0;
+    this.data.mode = this.target < 0 ? 'returning' : 'sweeping';
+  }
+
+  /**
+   * Accelerate towards `goal` (slowing to arrive, unless `arrive` is off: then it flies on through
+   * at `speed`), going round the station's shield rather than through it, and turn the nose along
+   * the way when `face` is set.
+   */
+  private steer(dt: number, goal: THREE.Vector3, speed: number, face: boolean, arrive = true) {
     const aim = this.avoidStation(goal);
     _dir.subVectors(aim, this.pos);
     const d = _dir.length();
-    const want = Math.min(speed, d * 0.7);
+    const want = arrive ? Math.min(speed, d * 0.7) : speed;
     if (d > 1e-3) _dir.multiplyScalar(want / d);
     else _dir.set(0, 0, 0);
     _p.subVectors(_dir, this.velocity);

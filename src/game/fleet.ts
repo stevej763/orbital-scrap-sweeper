@@ -6,6 +6,8 @@ import { BEACON_AREA, type Beacons } from './beacons';
 import { Rocket, newRocketSave, type RocketHooks } from './rocket';
 import type { GameState } from './state';
 
+const _heading = new THREE.Vector3();
+
 /** Everything a rocket asks of the game, except where to work: the fleet answers that. */
 export type FleetHooks = Omit<RocketHooks, 'pickTarget'>;
 
@@ -77,13 +79,16 @@ export class Fleet {
     const from = r.pos;
     // Out, a while collecting, and back with the margin the autopilot keeps.
     const reach = (Math.max(0, r.data.fuel - 10) * s.speed) / 3.5;
+    // A sweeping Nav Computer plots on from the way it is already going.
+    const v = r.velocity.length();
+    const sweep = { heading: v > 1 ? _heading.copy(r.velocity).divideScalar(v) : null, reach: s.range };
     const b = r.data.beacon;
     const at = b !== null ? this.beacons.at(b) : null;
     if (at) {
-      const c = this.field.pickCluster(from, reach, r.stats.navLevel, this.claimed, { at, r: BEACON_AREA });
+      const c = this.field.pickCluster(from, reach, s.navLevel, this.claimed, { at, r: BEACON_AREA }, sweep);
       if (c >= 0) return c;
     }
-    return this.field.pickCluster(from, reach, r.stats.navLevel, this.claimed);
+    return this.field.pickCluster(from, reach, s.navLevel, this.claimed, undefined, sweep);
   }
 
   update(dt: number, input: Input, camera: THREE.PerspectiveCamera, enabled: boolean) {
