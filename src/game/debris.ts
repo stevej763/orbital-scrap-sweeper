@@ -213,6 +213,19 @@ const _e = new THREE.Euler();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _p2 = new THREE.Vector3();
+/** How many of the best-looking piles a sweeping Nav Computer looks at more closely. */
+const SWEEP_CANDIDATES = 10;
+const _topC = new Int32Array(SWEEP_CANDIDATES);
+const _topS = new Float64Array(SWEEP_CANDIDATES);
+/**
+ * How much a sweeping rocket wants a pile at p (d from it) given the way it is going: full value
+ * straight ahead, falling to a third directly behind, so it carries on rather than turning round.
+ */
+function aheadFactor(from: THREE.Vector3, p: THREE.Vector3, d: number, heading: THREE.Vector3 | null): number {
+  if (!heading || d < 1e-3) return 1;
+  const cos = ((p.x - from.x) * heading.x + (p.y - from.y) * heading.y + (p.z - from.z) * heading.z) / d;
+  return 0.33 + 0.67 * ((1 + cos) / 2) ** 1.5;
+}
 const _c = new THREE.Color();
 const _sphere = new THREE.Sphere();
 const _frustum = new THREE.Frustum();
@@ -1324,6 +1337,11 @@ export class DebrisField {
     return out.sub(S).multiplyScalar(shieldPush(d) / d).add(S);
   }
 
+  /** How far a cluster's pieces lie from its centre, at most. */
+  clusterBound(c: number): number {
+    return c >= 0 && c < this.nClusters ? this.cReach[c] : 0;
+  }
+
   /** Pieces left in a cluster (a Stardust Cluster counts once). */
   clusterLeft(c: number): number {
     return c >= 0 && c < this.nClusters ? this.cRemaining[c] : 0;
@@ -1348,14 +1366,27 @@ export class DebrisField {
    * Somewhere for a rocket to work: a cluster with scrap left, within `maxDist` of `from`, not in
    * `exclude` (other rockets' targets), and inside `area` if given (a Fleet Beacon's reach).
    * `nav` (the Nav Computer level) decides what counts as best: 0 nearest; 1 most pieces for the
-   * distance; 2 most value for the distance; 3 the same, looking further afield. Returns -1 if none.
+   * distance; 2 most value for the distance; 3 the same, looking further afield; 4 plots a sweep:
+   * piles ahead of `sweep.heading` count for more than ones behind (no doubling back), and the
+   * scrap its beams will pass within `sweep.reach` of on the way counts too, so it heads through
+   * the thick of the field. Returns -1 if none.
    */
-  pickCluster(from: THREE.Vector3, maxDist: number, nav: number, exclude: Set<number>, area?: { at: THREE.Vector3; r: number }): number {
+  pickCluster(
+    from: THREE.Vector3,
+    maxDist: number,
+    nav: number,
+    exclude: Set<number>,
+    area?: { at: THREE.Vector3; r: number },
+    sweep?: { heading: THREE.Vector3 | null; reach: number },
+  ): number {
+    const plot = nav >= 4 && sweep;
     let best = -1;
     let bestScore = -Infinity;
     // Small leftovers aren't worth a trip while there is anything bigger about.
     const minLeft = this.remaining > 2000 ? 4 : 1;
     const soften = nav >= 3 ? 120 : 30;
+    const nTop = plot ? SWEEP_CANDIDATES : 0;
+    let nTop0 = 0;
     for (let c = 0; c < this.nClusters; c++) {
       const left = this.cRemaining[c];
       if (left < minLeft || exclude.has(c)) continue;
@@ -1366,13 +1397,70 @@ export class DebrisField {
       let score: number;
       if (nav <= 0) score = -d;
       else if (nav === 1) score = left / (d + soften);
-      else score = this.clusterValue(c) / (d + soften);
+      else score = (this.clusterValue(c) / (d + soften)) * (plot ? aheadFactor(from, _p, d, sweep.heading) : 1);
+      if (plot) {
+        // Keep the best few for the closer look below.
+        if (nTop0 < nTop) {
+          _topC[nTop0] = c;
+          _topS[nTop0++] = score;
+        } else {
+          let w = 0;
+          for (let k = 1; k < nTop; k++) if (_topS[k] < _topS[w]) w = k;
+          if (score > _topS[w]) {
+            _topC[w] = c;
+            _topS[w] = score;
+          }
+        }
+        continue;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    if (!plot) return best;
+    // The closer look: what lies along each leg as well as at its end.
+    for (let k = 0; k < nTop0; k++) {
+      const c = _topC[k];
+      this.clusterPos(c, _p2);
+      const d = _p2.distanceTo(from);
+      const onWay = this.valueAlong(from, _p2, sweep.reach, c, exclude);
+      const score = ((this.clusterValue(c) + onWay) / (d + soften)) * aheadFactor(from, _p2, d, sweep.heading);
       if (score > bestScore) {
         bestScore = score;
         best = c;
       }
     }
     return best;
+  }
+
+  /** Credits' worth in clusters (other than `skip` and `exclude`) within `reach` of the line a to b. */
+  private valueAlong(a: THREE.Vector3, b: THREE.Vector3, reach: number, skip: number, exclude: Set<number>): number {
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const abz = b.z - a.z;
+    const len2 = abx * abx + aby * aby + abz * abz;
+    if (len2 < 1e-6) return 0;
+    // Cheap box first: only clusters near the segment are measured properly.
+    const minX = Math.min(a.x, b.x) - reach;
+    const maxX = Math.max(a.x, b.x) + reach;
+    const minZ = Math.min(a.z, b.z) - reach;
+    const maxZ = Math.max(a.z, b.z) + reach;
+    let v = 0;
+    for (let c = 0; c < this.nClusters; c++) {
+      if (c === skip || this.cRemaining[c] === 0 || exclude.has(c)) continue;
+      const x = this.cx[c];
+      const z = this.cz[c];
+      if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+      const y = this.cy[c];
+      const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (y - a.y) * aby + (z - a.z) * abz) / len2));
+      const dx = x - (a.x + abx * t);
+      const dy = y - (a.y + aby * t);
+      const dz = z - (a.z + abz * t);
+      const r = reach + this.cBound[c];
+      if (dx * dx + dy * dy + dz * dz < r * r) v += this.clusterValue(c);
+    }
+    return v;
   }
 
   /** Nearest floating piece to pos (the finder near the end). */

@@ -145,7 +145,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'rocketHold', name: 'Rocket Hold', desc: 'A bigger hold on this rocket.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 15, requires: 'rocket', bay: true, perRocket: true },
   { id: 'rocketEngine', name: 'Main Engine', desc: 'This rocket flies faster.', kind: 'levelled', baseCost: 50_000, growth: 1.25, maxLevel: 12, requires: 'rocket', bay: true, perRocket: true },
   { id: 'rocketFuel', name: 'Fuel Tank', desc: 'This rocket stays out longer and works further from the station.', kind: 'levelled', baseCost: 40_000, growth: 1.25, maxLevel: 10, requires: 'rocket', bay: true, perRocket: true },
-  { id: 'rocketNav', name: 'Nav Computer', desc: 'This rocket picks better places to work: denser piles first, then more valuable scrap.', kind: 'levelled', baseCost: 300_000, growth: 3, maxLevel: 3, requires: 'rocket', bay: true, perRocket: true },
+  { id: 'rocketNav', name: 'Nav Computer', desc: 'This rocket picks better places to work: denser piles first, then more valuable scrap, then a course that sweeps through pile after pile without stopping.', kind: 'levelled', baseCost: 300_000, growth: 3, maxLevel: 4, requires: 'rocket', bay: true, perRocket: true },
   { id: 'compactor', name: 'Compactor', desc: 'Stardust and Nuts in this rocket\'s hold take less room and sell for more.', kind: 'levelled', baseCost: 250_000, growth: 1.6, maxLevel: 6, requires: 'rocket', bay: true, perRocket: true },
   { id: 'fleetBeacon', name: 'Fleet Beacon', desc: 'A beacon you place in the rings (B). Rockets sent to it on the fleet board work round it.', kind: 'levelled', baseCost: 1_000_000, growth: 2, maxLevel: 3, requires: 'rocket', section: 'fleet' },
 ];
@@ -304,7 +304,7 @@ export interface RocketStats {
   compactLevel: number;
   /** Seconds of thrust on a full tank. */
   fuelCap: number;
-  /** 0..3: how cleverly it picks where to work. */
+  /** 0..4: how cleverly it picks where to work (4 sweeps through piles without stopping). */
   navLevel: number;
 }
 
@@ -552,7 +552,7 @@ export function effectPreview(id: UpgradeId, levels: Levels): EffectPreview {
 }
 
 /** What each Nav Computer level does, for the shop. */
-export const NAV_NAMES = ['Nearest pile', 'Densest pile nearby', 'Dense and valuable', 'Best value for the trip'];
+export const NAV_NAMES = ['Nearest pile', 'Densest pile nearby', 'Dense and valuable', 'Best value for the trip', 'Sweeps a course through the piles'];
 
 function rocketPreview(id: UpgradeId, levels: Levels): EffectPreview {
   const cur = computeRocketStats(levels);

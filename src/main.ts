@@ -296,7 +296,7 @@ const shop = new Shop(state, {
     if (!r) return;
     r.data.beacon = b;
     // Off to the new spot on its next pick.
-    if (!r.boarded && (r.data.mode === 'outbound' || r.data.mode === 'collecting')) r.target = -1;
+    if (!r.boarded && (r.data.mode === 'outbound' || r.data.mode === 'collecting' || r.data.mode === 'sweeping')) r.target = -1;
     persist();
   },
 });

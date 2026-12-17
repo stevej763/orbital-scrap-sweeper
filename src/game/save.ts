@@ -67,7 +67,7 @@ function placedList(saved: unknown): PlacedMagnet[] {
 
 function rocketFrom(r: any, levels: RocketLevels): RocketSave | null {
   if (!r || !Array.isArray(r.pos) || !Array.isArray(r.quat)) return null;
-  const mode: RocketMode = ['docked', 'outbound', 'collecting', 'returning', 'landing'].includes(r.mode) ? r.mode : r.landed ? 'docked' : 'returning';
+  const mode: RocketMode = ['docked', 'outbound', 'collecting', 'sweeping', 'returning', 'landing'].includes(r.mode) ? r.mode : r.landed ? 'docked' : 'returning';
   return {
     pos: r.pos,
     quat: r.quat,

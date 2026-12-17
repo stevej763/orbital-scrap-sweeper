@@ -38,7 +38,7 @@ export interface GameState {
 }
 
 /** What a rocket's autopilot is doing. */
-export type RocketMode = 'docked' | 'outbound' | 'collecting' | 'returning' | 'landing';
+export type RocketMode = 'docked' | 'outbound' | 'collecting' | 'sweeping' | 'returning' | 'landing';
 
 export interface RocketSave {
   pos: [number, number, number];
