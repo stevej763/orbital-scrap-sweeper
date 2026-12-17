@@ -15,7 +15,7 @@ export interface Engine {
 
 export function createEngine(container: HTMLElement): Engine {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, /[?&]touch=1\b/.test(location.search) || matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NoToneMapping; // hex values stay true
   container.appendChild(renderer.domElement);

@@ -2,7 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Scrap Sweeper" />
+    <meta name="theme-color" content="#0e2430" />
     <title>Orbital Scrap Sweeper</title>
     <link rel="icon" href="data:," />
   </head>
@@ -85,8 +90,17 @@
 
     <div id="overlay">
       <h1 class="sign title-sign">Orbital Scrap Sweeper</h1>
-      <div class="sign sign-way start-sign">Click to start work</div>
-      <dl class="controls">
+      <div class="sign sign-way start-sign"><span class="kb-only">Click</span><span class="touch-only">Tap</span> to start work</div>
+      <dl class="controls touch-only">
+        <dt>Left thumb</dt><dd>Drag to fly</dd>
+        <dt>Right thumb</dt><dd>Drag to look. Tap, or hold Grab, to take scrap and hold it with the tractor beam</dd>
+        <dt>Up / Down / Boost</dt><dd>Buttons by the Grab button</dd>
+        <dt>E</dt><dd>At the dock: sell your hold and buy parts. At the tool locker: swap tools. At the landing pad: the rocket bay</dd>
+        <dt>F</dt><dd>Climb into or out of a rocket. Near its berth: land and sell</dd>
+        <dt>G / B / T</dt><dd>Orbital magnet, Fleet Beacon, Teleport home</dd>
+        <dt>Menu</dt><dd>Pause</dd>
+      </dl>
+      <dl class="controls kb-only">
         <dt>Mouse</dt><dd>Look around</dd>
         <dt>Click</dt><dd>Grab scrap. Hold it with the tractor beam</dd>
         <dt>W A S D</dt><dd>Fly</dd>

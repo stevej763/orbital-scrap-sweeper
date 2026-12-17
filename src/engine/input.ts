@@ -26,6 +26,25 @@ export class Input {
     });
   }
 
+  /** Hold or release a key from the on-screen controls. */
+  setKey(code: string, on: boolean) {
+    if (on) {
+      if (!this.down.has(code)) this.pressed.add(code);
+      this.down.add(code);
+    } else this.down.delete(code);
+  }
+
+  /** A single key press from the on-screen controls. */
+  press(code: string) {
+    this.pressed.add(code);
+  }
+
+  /** The fire button: the mouse button, held or released. */
+  setFire(on: boolean) {
+    if (on && !this.mouseDown) this.mouseClicked = true;
+    this.mouseDown = on;
+  }
+
   isDown(code: string) {
     return this.down.has(code);
   }

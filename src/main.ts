@@ -11,6 +11,7 @@ import GUI from 'lil-gui';
 
 import { createEngine } from './engine/renderer';
 import { Input } from './engine/input';
+import { isTouch, setupTouchUI, TouchLook, type LookControls } from './engine/touch';
 import { Particles } from './engine/particles';
 import { Sfx } from './engine/audio';
 import { Music } from './engine/music';
@@ -82,7 +83,10 @@ const saleMult = () => stats.valueMult * licenceMult(state.licences);
 
 camera.position.copy(STATION.spawn);
 camera.lookAt(STATION.dock);
-const controls = new PointerLockControls(camera, canvas);
+// No pointer lock on a touch screen: TouchLook stands in, and the on-screen controls feed `input`.
+const touchLook = isTouch ? new TouchLook(camera) : null;
+const controls: LookControls = touchLook ?? new PointerLockControls(camera, canvas);
+if (touchLook) setupTouchUI(input, touchLook, () => controls.unlock());
 
 const station = new Station(scene);
 station.sale.onIntake = () => sfx.intake();
@@ -358,6 +362,7 @@ let guiOpen = false;
 const panelOpen = () => shop.isOpen || log.isOpen;
 
 function lockPointer() {
+  if (touchLook) return touchLook.lock();
   Promise.resolve(canvas.requestPointerLock()).catch(() => {
     if (!panelOpen() && completeEl.hidden) overlay.hidden = false;
   });
@@ -718,6 +723,9 @@ function beaconPrompt(): string {
 }
 
 /** What you can do here: dock, rocket and pad, else the magnet and beacon prompts. */
+/** On a touch screen the prompts say tap, not press. */
+const tapWording = (s: string) => (isTouch ? s.replace(/\bPress ([A-Z])\b/g, 'Tap $1') : s);
+
 function prompt(atDock: boolean, atLocker: boolean): string {
   const flown = fleet.piloted;
   if (flown) {
@@ -948,7 +956,7 @@ function frame(timestamp?: number) {
     magnets: magnetHud(),
     fleet: fleetHud(),
     fuel: flown ? flown.fuelShare : null,
-    prompt: playing ? prompt(atDock, atLocker) : '',
+    prompt: playing ? tapWording(prompt(atDock, atLocker)) : '',
     targetLabel: playing && !flying ? targetLabel() : '',
     teleports: stats.teleporter ? state.consumables.teleport : null,
   });

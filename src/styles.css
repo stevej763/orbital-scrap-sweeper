@@ -247,3 +247,59 @@ body.log-open #hud > :not(#toasts):not(#receipt) { display: none; }
 
 /* ---------- solar storm ---------- */
 body.storm #hud::before { content: ''; position: absolute; inset: 0; border: 8px solid var(--hivis); pointer-events: none; }
+
+/* ---------- touch screens ---------- */
+body:not(.touch) .touch-only, body.touch .kb-only { display: none !important; }
+html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+body.touch { touch-action: none; --edge: max(12px, env(safe-area-inset-left)); }
+
+#touch { position: fixed; inset: 0; z-index: 5; pointer-events: none; -webkit-tap-highlight-color: transparent; }
+/* The on-screen controls only while flying: not under the title, a panel or the end screen. */
+body:has(#overlay:not([hidden])) #touch, body:has(#shop:not([hidden])) #touch, body:has(#log:not([hidden])) #touch,
+body:has(#complete:not([hidden])) #touch { display: none; }
+#touch button { pointer-events: auto; position: absolute; border: 0; font: inherit; font-weight: 900; color: var(--ink);
+  background: rgb(255 255 255 / 0.55); border: 3px solid rgb(21 25 27 / 0.7); border-radius: 50%; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; padding: 0;
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+#touch button.on { background: var(--sign); }
+#touch button b { font-size: 20px; font-weight: 900; }
+#t-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#t-stick { position: absolute; width: 0; height: 0; display: none; }
+#t-stick.on { display: block; }
+#t-stick::before { content: ''; position: absolute; left: -55px; top: -55px; width: 110px; height: 110px; border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.7); background: rgb(21 25 27 / 0.25); }
+#t-stick-knob { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: var(--sign);
+  border: 3px solid var(--ink); }
+
+#t-fire { right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 96px; height: 96px;
+  font-size: 20px; background: rgb(255 106 19 / 0.7); }
+#t-fire.on { background: var(--sign); }
+.t-hold { width: 58px; height: 58px; font-size: 13px; }
+.t-hold[data-key=Space] { right: calc(max(24px, env(safe-area-inset-right)) + 112px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 40px); }
+.t-hold[data-key=KeyC] { right: calc(max(24px, env(safe-area-inset-right)) + 112px); bottom: max(10px, env(safe-area-inset-bottom)); }
+.t-hold[data-key=ShiftLeft] { right: calc(max(24px, env(safe-area-inset-right)) + 19px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 108px); }
+#t-actions { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom));
+  display: flex; gap: 6px; pointer-events: none; }
+#t-actions button { position: static; width: 52px; height: 52px; font-size: 9px; }
+#t-top { position: absolute; top: calc(var(--edge) + 44px); right: var(--edge); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#t-top button { position: static; width: 52px; height: 36px; border-radius: 10px; font-size: 13px; }
+
+/* The HUD, shrunk to fit a phone held sideways. */
+body.touch #hud-credits { top: 10px; left: var(--edge); padding: 8px 14px 5px; }
+body.touch #hud-credits .num { font-size: 24px; }
+body.touch .sign-label { font-size: 13px; }
+body.touch .sign { padding: 8px 14px 5px; }
+body.touch #hud-field { top: 10px; right: var(--edge); font-size: 12px; padding: 5px 10px 3px; }
+body.touch #hud-cargo { width: 190px; bottom: 10px; left: var(--edge); padding: 8px 10px 9px; }
+body.touch #hud-cargo-label { font-size: 13px; }
+body.touch #hud-cargo-num { font-size: 16px; }
+body.touch #hud-cargo-segs i { height: 10px; }
+body.touch #hud-tool { bottom: 96px; left: var(--edge); right: auto; font-size: 12px; }
+body.touch #hud-teleports { bottom: 126px; left: var(--edge); right: auto; font-size: 12px; }
+body.touch #hud-prompt { font-size: 14px; top: calc(50% + 40px); white-space: normal; text-align: center; width: max-content; max-width: 60vw; }
+body.touch #toasts { top: 8px; max-width: 50vw; font-size: 13px; }
+body.touch #receipt { bottom: 10px; width: 190px; }
+/* Menus, scaled to the screen: their sizes are in px, so shrink the lot. */
+body.touch #shop, body.touch #log, body.touch #tools-panel, body.touch #overlay, body.touch #complete { zoom: 0.58; }
+body.touch #overlay { overflow-y: auto; justify-content: flex-start; padding: 20px 0; gap: 14px; }
+body.touch #shop { width: min(608px, 62vw / 0.58); }
