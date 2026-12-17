@@ -80,6 +80,16 @@ const state = loaded?.state ?? newState();
 let stats = computeStats(state.levels, TUNING, state.tool);
 /** Everything that multiplies a sale: refinery and Salvage Licences. */
 const saleMult = () => stats.valueMult * licenceMult(state.licences);
+/** The fraction of a credit left over by earlier sales: paid out once it adds up to a whole one. */
+let creditCarry = 0;
+/** Whole credits a sale worth `raw` pays now, counting the carried fraction (doesn't take it). */
+const payable = (raw: number) => Math.floor(raw + creditCarry);
+/** Pay out a sale worth `raw` (fractional) credits; the leftover fraction carries to the next sale. */
+function earn(raw: number): number {
+  const v = payable(raw);
+  creditCarry = raw + creditCarry - v;
+  return v;
+}
 
 camera.position.copy(STATION.spawn);
 camera.lookAt(STATION.dock);
@@ -162,7 +172,7 @@ const tools = new Tools(scene, camera, field, state, particles, viewmodel, {
 let magnetEarned = 0;
 const magnets = new Magnets(scene, field, state, {
   onPull(type, gold, n) {
-    const v = Math.floor(ITEMS[type].value * n * (gold ? GOLD_MULT : 1) * saleMult());
+    const v = earn(ITEMS[type].value * n * (gold ? GOLD_MULT : 1) * saleMult());
     state.credits += v;
     state.totalEarned += v;
     state.totalCollected += n;
@@ -224,7 +234,7 @@ function sellRocket(r: Rocket) {
     if (r.boarded) hud.toast(`${r.name} landed. Its hold was empty`, 'info', 'rocket-landed');
     return;
   }
-  const value = rocketSellValue(rc.cargo, rc.cargoGold, r.stats.compactLevel, saleMult());
+  const value = earn(rocketSellValue(rc.cargo, rc.cargoGold, r.stats.compactLevel, saleMult()));
   state.credits += value;
   state.totalEarned += value;
   rc.haul += value;
@@ -589,7 +599,7 @@ function saleInfo(_mode: ShopMode): SaleInfo {
   return {
     title: 'Your hold',
     count: cargoCount(state.cargo),
-    value: Math.floor((sellValue(state.cargo, 1) + state.cargoGold) * saleMult()),
+    value: payable((sellValue(state.cargo, 1) + state.cargoGold) * saleMult()),
     here: counterAtDock,
     away: 'Sell them at the dock',
   };
@@ -601,7 +611,7 @@ function sell(mode: ShopMode) {
   if (mode !== 'counter' || !info.here || info.count === 0) return;
   sfx.buy();
   const sold = { ...state.cargo };
-  const value = info.value;
+  const value = earn((sellValue(state.cargo, 1) + state.cargoGold) * saleMult());
   state.credits += value;
   state.totalEarned += value;
   hud.creditsHold = value;

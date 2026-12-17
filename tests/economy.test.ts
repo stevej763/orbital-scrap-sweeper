@@ -324,7 +324,7 @@ describe('salvage rocket', () => {
   it('the compactor bonus applies to dust and nuts only', () => {
     const dust = { ...emptyCargo(), dust: 100, nut: 50 };
     expect(rocketSellValue(dust, 0, 0, 1)).toBe(sellValue(dust, 1));
-    expect(rocketSellValue(dust, 0, 2, 1)).toBe(Math.floor(sellValue(dust, 1) * 1.4));
+    expect(rocketSellValue(dust, 0, 2, 1)).toBeCloseTo(sellValue(dust, 1) * 1.4);
     const bolts = { ...emptyCargo(), bolt: 10 };
     expect(rocketSellValue(bolts, 0, 5, 1)).toBe(sellValue(bolts, 1));
     expect(rocketSellValue(bolts, 20, 0, 2)).toBe((50 + 20) * 2);

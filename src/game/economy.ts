@@ -638,7 +638,7 @@ export function compactBonus(cargo: Cargo, compactLevel: number): number {
   return base * (compactValue(compactLevel) - 1);
 }
 
-/** What a rocket load sells for: items, gold extra and compactor bonus, times the sale multiplier. */
+/** What a rocket load sells for: items, gold extra and compactor bonus, times the sale multiplier. Not rounded: the caller carries the fraction. */
 export function rocketSellValue(cargo: Cargo, gold: number, compactLevel: number, mult: number): number {
-  return Math.floor((sellValue(cargo, 1) + gold + compactBonus(cargo, compactLevel)) * mult);
+  return (sellValue(cargo, 1) + gold + compactBonus(cargo, compactLevel)) * mult;
 }
