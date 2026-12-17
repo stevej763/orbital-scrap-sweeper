@@ -31,6 +31,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 
 export type UpgradeId =
   | 'quickHands'
+  | 'handAuto'
+  | 'clawAuto'
+  | 'scoopAuto'
   | 'longArm'
   | 'handGrip'
   | 'clawGrip'
@@ -104,6 +107,7 @@ export const SECTION_NAMES: Record<ShopSection, string> = {
 export const UPGRADES: UpgradeDef[] = [
   // Each tool has its own upgrades, which stop mattering (and leave the shop) once a better tool is owned.
   { id: 'quickHands', name: 'Quick Hands', desc: 'Shorter wait between grabs by hand.', kind: 'levelled', baseCost: 10, growth: 1.4, maxLevel: 10, tool: 'hand', section: 'tools' },
+  { id: 'handAuto', name: 'Auto Grab', desc: 'Hold the grab button to keep grabbing by hand, instead of clicking each time.', kind: 'levelled', baseCost: 150, growth: 1, maxLevel: 1, tool: 'hand', section: 'tools' },
   { id: 'longArm', name: 'Long Arm', desc: 'Reach scrap from further away by hand.', kind: 'levelled', baseCost: 15, growth: 1.45, maxLevel: 10, tool: 'hand', section: 'tools' },
   { id: 'handGrip', name: 'Firm Grip', desc: 'Take more from a Stardust Cluster with each grab.', kind: 'levelled', baseCost: 40, growth: 2.2, maxLevel: 3, tool: 'hand', section: 'tools' },
   { id: 'cargo', name: 'Cargo Hold', desc: 'Carry more before returning to the dock.', kind: 'levelled', baseCost: 30, growth: 1.5, maxLevel: 40, section: 'suit' },
@@ -112,10 +116,12 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'claw', name: 'Grabber Claw', desc: 'TOOL: grabs faster and reaches further than a hand. Comes with its own upgrades.', kind: 'tool', baseCost: 1200, growth: 1, maxLevel: 1, section: 'tools' },
   { id: 'clawSpeed', name: 'Claw Speed', desc: 'Shorter wait between claw grabs.', kind: 'levelled', baseCost: 120, growth: 1.4, maxLevel: 10, requires: 'claw', tool: 'claw', section: 'tools' },
   { id: 'clawReach', name: 'Claw Reach', desc: 'The claw reaches further.', kind: 'levelled', baseCost: 150, growth: 1.4, maxLevel: 10, requires: 'claw', tool: 'claw', section: 'tools' },
+  { id: 'clawAuto', name: 'Auto Claw', desc: 'Hold the grab button to keep grabbing with the claw.', kind: 'levelled', baseCost: 1200, growth: 1, maxLevel: 1, requires: 'claw', tool: 'claw', section: 'tools' },
   { id: 'clawGrip', name: 'Claw Grip', desc: 'Take more from a Stardust Cluster with each grab.', kind: 'levelled', baseCost: 300, growth: 1.6, maxLevel: 5, requires: 'claw', tool: 'claw', section: 'tools' },
   { id: 'scoop', name: 'Scoop Glove', desc: 'TOOL: each grab also scoops up the scrap around it.', kind: 'tool', baseCost: 45_000, growth: 1, maxLevel: 1, requires: 'claw', section: 'tools' },
   { id: 'scoopWidth', name: 'Scoop Width', desc: 'Each scoop takes scrap from further around.', kind: 'levelled', baseCost: 900, growth: 1.4, maxLevel: 10, requires: 'scoop', tool: 'scoop', section: 'tools' },
   { id: 'scoopSpeed', name: 'Scoop Speed', desc: 'Shorter wait between scoops.', kind: 'levelled', baseCost: 800, growth: 1.4, maxLevel: 10, requires: 'scoop', tool: 'scoop', section: 'tools' },
+  { id: 'scoopAuto', name: 'Auto Scoop', desc: 'Hold the grab button to keep scooping.', kind: 'levelled', baseCost: 6000, growth: 1, maxLevel: 1, requires: 'scoop', tool: 'scoop', section: 'tools' },
   { id: 'scoopGrip', name: 'Scoop Grip', desc: 'Take more from a Stardust Cluster with each scoop.', kind: 'levelled', baseCost: 1500, growth: 1.45, maxLevel: 8, requires: 'scoop', tool: 'scoop', section: 'tools' },
   // Rockets come in after the scoop: slow and small next to the orbital magnets, which sell where they pull.
   { id: 'landingPad', name: 'Landing Pad', desc: 'STATION: build a landing pad behind the station, with your first Salvage Rocket on it.', kind: 'station', baseCost: 120_000, growth: 1, maxLevel: 1, requires: 'scoop', section: 'station' },
@@ -241,6 +247,8 @@ export const TOOL_NAMES: Record<ToolId, string> = {
 export interface Stats {
   tool: ToolId;
   grabCooldown: number;
+  /** Holding the grab button keeps grabbing (the tool's Auto upgrade). */
+  holdGrab: boolean;
   reach: number;
   /** Half-angle (radians) of the aim-assist cone that picks the grab target. */
   aimAssist: number;
@@ -379,6 +387,7 @@ export function computeStats(levels: Levels, t: Tuning = TUNING, picked?: ToolId
   return {
     tool,
     grabCooldown: Math.max(0.06, grab.cooldown),
+    holdGrab: (tool === 'hand' ? levels.handAuto : tool === 'claw' ? levels.clawAuto : tool === 'scoop' ? levels.scoopAuto : 0) > 0,
     reach: grab.reach,
     aimAssist: grab.assist,
     scoopRadius: grab.scoop,
@@ -521,6 +530,10 @@ export function effectPreview(id: UpgradeId, levels: Levels): EffectPreview {
       return f('Magnets', (s) => `${s.orbMagnets}`);
     case 'orbRadius':
       return f('Pulls from', (s) => `${s.orbRadius.toFixed(0)} m`);
+    case 'handAuto':
+    case 'clawAuto':
+    case 'scoopAuto':
+      return f('Hold to grab', (s) => (s.holdGrab ? 'On' : 'Off'));
     case 'teleporter':
       return f('Pad', (s) => (s.teleporter ? 'Built' : 'Not built'));
     case 'orbPull':

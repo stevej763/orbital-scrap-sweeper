@@ -110,7 +110,9 @@ body.piloting #hud-target { display: none; }
 
 body.shop-open #toasts { left: calc((100vw - 608px) / 2); }
 body.tools-open #toasts { left: calc(var(--tools-w) + (100vw - var(--tools-w) - 608px) / 2); }
-body.tools-open #receipt { left: calc(var(--tools-w) + var(--edge)); }
+/* The receipt sits in the middle of the free space between the panels, like the toasts. */
+body.shop-open #receipt { left: calc((100vw - 608px) / 2); margin-left: -118px; }
+body.tools-open #receipt { left: calc(var(--tools-w) + (100vw - var(--tools-w) - 608px) / 2); }
 
 /* ---------- receipt ---------- */
 #receipt { position: absolute; left: var(--edge); bottom: var(--edge); width: 236px; background: var(--plate); color: var(--ink);
@@ -313,3 +315,7 @@ body.touch #shop { width: min(608px, 62vw / 0.58); }
   body.touch #rotate i { font-style: normal; font-size: 64px; display: block; animation: tilt 2s ease-in-out infinite; }
 }
 @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+/* Same on a phone, where the panels are zoomed down. */
+body.touch.shop-open #receipt { left: calc((100vw - min(608px * 0.58, 62vw)) / 2); }
+body.touch.tools-open #receipt { left: calc(var(--tools-w) * 0.58 + (100vw - var(--tools-w) * 0.58 - min(608px * 0.58, 62vw)) / 2); }
+body.touch.shop-open #receipt { margin-left: -95px; }

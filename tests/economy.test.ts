@@ -107,6 +107,13 @@ describe('tool progression', () => {
   it('upgrades only help their own tool', () => {
     const claw = { ...emptyLevels(), claw: 1 };
     expect(computeStats({ ...claw, quickHands: 10, longArm: 10 })).toEqual(computeStats(claw));
+    // Each tool's Auto upgrade only works for that tool.
+    expect(computeStats(claw).holdGrab).toBe(false);
+    expect(computeStats({ ...claw, handAuto: 1 }).holdGrab).toBe(false);
+    expect(computeStats({ ...claw, clawAuto: 1 }).holdGrab).toBe(true);
+    expect(computeStats({ ...emptyLevels(), handAuto: 1 }).holdGrab).toBe(true);
+    expect(computeStats({ ...claw, scoop: 1, clawAuto: 1 }).holdGrab).toBe(false);
+    expect(computeStats({ ...claw, scoop: 1, scoopAuto: 1 }).holdGrab).toBe(true);
     expect(computeStats({ ...claw, clawSpeed: 3 }).grabCooldown).toBeLessThan(computeStats(claw).grabCooldown);
     expect(computeStats({ ...claw, clawReach: 3 }).reach).toBeGreaterThan(computeStats(claw).reach);
     const scoop = { ...claw, scoop: 1 };
